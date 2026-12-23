@@ -1,6 +1,7 @@
 # Stackable Screw Tray for Chromebook Repair
 
-Nine compartments isolate the screws for each repair step. Trays stack vertically.
+Nine compartments isolate the screws for each repair step. Trays stack vertically
+without any parts entering the compartments below.
 Designed in FreeCAD 1.0 (parametric PartDesign feature tree).
 
 ## Dimensions (mm)
@@ -8,31 +9,28 @@ Designed in FreeCAD 1.0 (parametric PartDesign feature tree).
 | Feature | Size |
 |---|---|
 | Footprint (basket) | 75 × 75 (2.95 in — under the 3 in / 76.2 mm limit) |
-| Total height | 18 |
+| Total height | 10 |
 | Compartments | 9 (3 × 3), each 22 × 22, 8 deep |
 | Dividers | 2.5 thick |
 | Wall / floor thickness | 2 / 2 |
-| Underside stacking posts | 9 posts, each 21 × 21 × 8 |
-| Pedestal slots | 3.5 wide |
-| Stacking clearance | 0.5 per side |
+| Underside | Flat, with no intruding posts or pedestal |
 | Stack pitch (height added per extra tray) | 10 |
 
 ## How stacking works
 
-The nine posts on the underside of each tray enter the nine compartments of the
-tray below. Slots between the posts clear the dividers, with 0.5 mm clearance
-per side. Post height equals compartment depth, so the upper tray's floor lands
-exactly on the lower tray's rim. A boolean check in `build_screw_tray.py`
-confirms zero overlap between stacked trays.
+Each tray has a flat underside. When stacked, the upper tray rests on the lower
+tray's rim, so nothing enters the lower compartments and screws can remain inside
+below the rim. Unstack the trays to access lower levels. The generator script
+checks stacking with representative screws in all nine compartments.
 
 ## Files
 
-- `ScrewTray.FCStd` — editable FreeCAD model (basket, cavity, four dividers, and four pedestal slots)
+- `ScrewTray.FCStd` — editable FreeCAD model (basket, cavity, and four dividers)
 - `ScrewTray.stl` — print-ready mesh
 - `ScrewTray.step` — CAD exchange
 - `build_screw_tray.py` — generator script (`freecadcmd build_screw_tray.py`)
 
 ## Printing (FDM)
 
-- Print as oriented (stacking posts on the bed); no supports needed — maximum bridge/overhang is 3.5 mm.
+- Print with the flat underside on the bed; no supports or bridges are required.
 - Use normal infill settings; solid regions in the model are infilled by the slicer.
