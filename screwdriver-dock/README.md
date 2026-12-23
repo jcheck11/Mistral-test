@@ -12,9 +12,22 @@ the power cord is routed out the back of the base.
 | File | Purpose |
 | --- | --- |
 | `screwdriver_dock.stl` | The part to print (millimetre units) |
+| `preview.html` | Interactive WebGL preview (three.js); open it in any modern browser |
 | `dock.py` | Parametric source model; edit the parameters at the top to fit a different tool and regenerate |
 | `preview.py` / `preview.png` | Render of the dock with the tool shown translucent |
 | `requirements.txt` | Python dependencies for regenerating the model |
+
+## Interactive WebGL preview
+
+Open `preview.html` in a browser — no server or build step needed. The STL is
+embedded in the file, so it works straight from disk (`file://`); an internet
+connection is only needed to load the three.js library from the CDN.
+
+- Drag to orbit, scroll to zoom, right-drag to pan
+- **Tool overlay** — shows/hides the translucent screwdriver envelope
+- **Wireframe** — toggles wireframe on the dock
+- **Auto-rotate** — turns the turntable rotation on/off
+- **Reset view** — restores the initial camera
 
 ## How it works
 
