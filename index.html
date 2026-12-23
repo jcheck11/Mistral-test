@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="description" content="An interactive, procedurally modeled horse rendered with Three.js." />
+    <title>Interactive Horse · Three.js</title>
+  </head>
+  <body>
+    <main id="app">
+      <div id="scene" aria-label="Interactive 3D horse"></div>
+      <header class="panel intro">
+        <p class="eyebrow">Three.js · Procedural study</p>
+        <h1>Horse</h1>
+        <p>Drag to orbit. Scroll to zoom.</p>
+      </header>
+      <section class="panel controls" aria-label="Horse controls">
+        <div class="control-group">
+          <span class="control-label">Motion</span>
+          <div class="segmented">
+            <button type="button" data-mode="idle" class="active" aria-pressed="true">Idle</button>
+            <button type="button" data-mode="walk" aria-pressed="false">Walk</button>
+          </div>
+        </div>
+        <div class="control-group">
+          <span class="control-label">Coat</span>
+          <div class="swatches">
+            <button type="button" class="swatch active" data-coat="bay" aria-label="Bay coat" aria-pressed="true"></button>
+            <button type="button" class="swatch" data-coat="chestnut" aria-label="Chestnut coat" aria-pressed="false"></button>
+            <button type="button" class="swatch" data-coat="grey" aria-label="Grey coat" aria-pressed="false"></button>
+            <button type="button" class="swatch" data-coat="black" aria-label="Black coat" aria-pressed="false"></button>
+          </div>
+        </div>
+        <button id="reset" class="reset" type="button">Reset view</button>
+      </section>
+      <p class="hint">Drag · Scroll · Choose a coat</p>
+    </main>
+    <script type="module" src="/src/main.js"></script>
+  </body>
+</html>
