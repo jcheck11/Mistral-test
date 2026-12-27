@@ -5,7 +5,23 @@ import {
   BARROWS_BROTHERS_ORDER, ALL_BARROWS_UNIQUES,
   xpForLevel
 } from './data.js';
+import { SAVE_KEY } from './engine.js';
 import { sfx } from './audio.js';
+
+// The engine re-renders every 600ms tick. Rebuilding identical markup would swallow clicks that
+// straddle a tick and reset scrolling, so only touch the DOM when something actually changed.
+// Returns true when the markup was replaced and event handlers need to be attached.
+const SCROLL_AREAS = '.bank-grid, .bank-inv-grid, .shop-grid';
+function setHtml(el, html) {
+  if (el._html === html) return false;
+  el._html = html;
+  const scroll = [...el.querySelectorAll(SCROLL_AREAS)].map(a => a.scrollTop);
+  const ownScroll = el.scrollTop;
+  el.innerHTML = html;
+  [...el.querySelectorAll(SCROLL_AREAS)].forEach((a, i) => { a.scrollTop = scroll[i] || 0; });
+  el.scrollTop = ownScroll;
+  return true;
+}
 
 export function formatStack(n) {
   if (n >= 10_000_000) return { text: `${Math.floor(n / 1_000_000)}M`, cls: 'stack-green' };
@@ -317,6 +333,8 @@ export class GameUI {
   }
 
   setTab(tabId) {
+    this.resetArmed = null;
+    if (this.activeTab !== tabId) this.el.panelBody.scrollTop = 0;
     this.activeTab = tabId;
     if (this.isMobileLayout()) this.mobilePanelOpen = true;
     sfx.click();
@@ -362,6 +380,22 @@ export class GameUI {
         if (opt && opt.onClick) opt.onClick();
       });
     });
+  }
+
+  // Starting over replaces the only save slot, so ask for a second click first
+  confirmReset(key, start) {
+    if (localStorage.getItem(SAVE_KEY) && this.resetArmed !== key) {
+      this.resetArmed = key;
+      sfx.click();
+    } else {
+      this.resetArmed = null;
+      start();
+    }
+    this.renderAll();
+  }
+
+  resetLabel(key, label) {
+    return this.resetArmed === key ? 'This erases your save. Click again to confirm' : label;
   }
 
   hideContextMenu() {
@@ -417,7 +451,7 @@ export class GameUI {
     this.el.barrowsHud.classList.toggle('compact-pill', compact);
 
     if (compact) {
-      this.el.barrowsHud.innerHTML = `
+      if (!setHtml(this.el.barrowsHud, `
         <button id="bh-expand-btn" class="bh-compact-btn" title="Tap to expand Barrows tracker">
           <span>☠ ${kills}/6</span>
           <span class="bh-compact-sep">·</span>
@@ -426,7 +460,7 @@ export class GameUI {
           <span>KC ${b.chestsLooted}</span>
           <span>▾</span>
         </button>
-      `;
+      `)) return;
       const btn = this.el.barrowsHud.querySelector('#bh-expand-btn');
       if (btn) {
         btn.addEventListener('click', (e) => {
@@ -445,7 +479,7 @@ export class GameUI {
       return `<div class="bh-row ${slain ? 'slain' : ''}"><span>${name}</span><span>${slain ? '✓' : '—'}</span></div>`;
     }).join('');
 
-    this.el.barrowsHud.innerHTML = `
+    if (!setHtml(this.el.barrowsHud, `
       <div class="bh-title-row">
         <div class="bh-title">Barrows Brothers (${kills}/6)</div>
         ${this.isMobileLayout() ? '<button id="bh-collapse-btn" class="bh-collapse-btn" title="Collapse">▴</button>' : ''}
@@ -456,7 +490,7 @@ export class GameUI {
         <div class="bh-pot-bar"><div class="bh-pot-fill" style="width:${Math.min(100, b.rewardPotential)}%"></div></div>
       </div>
       <div class="bh-kc">Chests Looted: <strong>${b.chestsLooted}</strong></div>
-    `;
+    `)) return;
     const cBtn = this.el.barrowsHud.querySelector('#bh-collapse-btn');
     if (cBtn) {
       cBtn.addEventListener('click', (e) => {
@@ -494,7 +528,7 @@ export class GameUI {
           }
         }
         html += '</div>';
-        body.innerHTML = html;
+        if (!setHtml(body, html)) return;
 
         body.querySelectorAll('.inv-slot[data-inv]').forEach(btn => {
           const idx = Number(btn.dataset.inv);
@@ -502,7 +536,7 @@ export class GameUI {
           btn.addEventListener('contextmenu', (e) => {
             e.preventDefault();
             e.stopPropagation();
-            const slot = p.inventory[idx];
+            const slot = this.engine.player.inventory[idx];
             if (!slot) return;
             const def = ITEMS[slot.id];
             const primary = def.slot ? 'Wield/Wear' : (def.action || 'Use');
@@ -532,7 +566,7 @@ export class GameUI {
               ${countHtml}
             </button>`;
         };
-        body.innerHTML = `
+        if (!setHtml(body, `
           <div class="eq-layout">
             <div class="eq-row center">${slotEl('head', 'Head')}</div>
             <div class="eq-row">${slotEl('cape', 'Cape')}${slotEl('neck', 'Neck')}${slotEl('ammo', 'Ammo')}</div>
@@ -549,7 +583,7 @@ export class GameUI {
             <div><span>Prayer</span><strong>+${b.pray}</strong></div>
           </div>
           ${activeSet ? `<div class="set-bonus-badge">Active Barrows Set: <strong>${activeSet.toUpperCase()}</strong>!</div>` : ''}
-        `;
+        `)) return;
         body.querySelectorAll('.eq-slot[data-eq]').forEach(btn => {
           btn.addEventListener('click', () => this.engine.unequipSlot(btn.dataset.eq));
         });
@@ -559,7 +593,7 @@ export class GameUI {
       case 'prayer': {
         const maxPray = this.engine.getBaseLevel('prayer');
         title.textContent = `Prayer (${p.prayer}/${maxPray})`;
-        body.innerHTML = `
+        if (!setHtml(body, `
           <div class="prayer-grid">
             ${PRAYERS.map(pr => {
               const active = p.activePrayers.has(pr.id);
@@ -574,7 +608,7 @@ export class GameUI {
             }).join('')}
           </div>
           <div class="panel-hint">Tip: Use Protect from Melee vs Dharok/Guthan/Torag, Protect from Magic vs Ahrim, and Protect from Missiles vs Karil!</div>
-        `;
+        `)) return;
         body.querySelectorAll('.prayer-btn').forEach(btn => {
           btn.addEventListener('click', () => this.engine.togglePrayer(btn.dataset.pray));
         });
@@ -584,7 +618,7 @@ export class GameUI {
       case 'spellbook': {
         title.textContent = 'Standard Spellbook';
         const magLvl = this.engine.getBaseLevel('magic');
-        body.innerHTML = `
+        if (!setHtml(body, `
           <div class="spell-grid">
             ${Object.values(SPELLS).map(sp => {
               const unlocked = magLvl >= sp.level;
@@ -599,7 +633,7 @@ export class GameUI {
             }).join('')}
           </div>
           <div class="panel-hint">Autocast: <strong>${p.autocastSpell ? SPELLS[p.autocastSpell].name : 'None (Melee/Ranged)'}</strong></div>
-        `;
+        `)) return;
         body.querySelectorAll('.spell-btn').forEach(btn => {
           btn.addEventListener('click', () => this.engine.castSpell(btn.dataset.spell));
         });
@@ -616,7 +650,7 @@ export class GameUI {
         ];
         const totalLvl = skillList.reduce((acc, [id]) => acc + this.engine.getBaseLevel(id), 0);
         title.textContent = `Skills (Total: ${totalLvl})`;
-        body.innerHTML = `
+        if (!setHtml(body, `
           <div class="skills-grid">
             ${skillList.map(([id, name, icon]) => {
               const base = this.engine.getBaseLevel(id);
@@ -635,7 +669,7 @@ export class GameUI {
             }).join('')}
           </div>
           <div class="panel-hint">Combat Level: <strong>${this.engine.getCombatLevel()}</strong></div>
-        `;
+        `)) return;
         break;
       }
 
@@ -648,7 +682,7 @@ export class GameUI {
           { id: 'defensive', name: 'Defensive', sub: 'Defence XP' },
           { id: 'controlled', name: 'Controlled', sub: 'Shared XP' },
         ];
-        body.innerHTML = `
+        if (!setHtml(body, `
           <div class="combat-wep">Weapon: <strong>${w ? w.name : 'Unarmed'}</strong> (${this.engine.getPlayerCombatStyle().toUpperCase()})</div>
           <div class="style-grid">
             ${styles.map(st => `
@@ -666,24 +700,25 @@ export class GameUI {
             <div class="spec-bar-track"><div class="spec-bar-fill" style="width:${p.specEnergy}%"></div></div>
             ${w?.spec ? `<button id="btn-spec-panel" class="wide-btn ${p.specActive ? 'active' : ''}">${w.spec.name} (${w.spec.cost}%)</button>` : '<div class="panel-hint">Equip Dragon Dagger, Dragon Scimitar, Abyssal Whip, or Magic Shortbow for Spec.</div>'}
           </div>
-        `;
+        `)) return;
         body.querySelectorAll('.style-btn').forEach(btn => {
           btn.addEventListener('click', () => {
-            p.attackStyle = btn.dataset.style;
+            this.engine.player.attackStyle = btn.dataset.style;
             sfx.click();
             this.renderSidePanel();
           });
         });
         body.querySelector('#btn-autoret').addEventListener('click', () => {
-          p.autoRetaliate = !p.autoRetaliate;
+          this.engine.player.autoRetaliate = !this.engine.player.autoRetaliate;
           sfx.click();
           this.renderSidePanel();
         });
         const spBtn = body.querySelector('#btn-spec-panel');
         if (spBtn) {
           spBtn.addEventListener('click', () => {
-            if (p.specEnergy >= w.spec.cost) {
-              p.specActive = !p.specActive;
+            const pl = this.engine.player;
+            if (pl.specEnergy >= w.spec.cost) {
+              pl.specActive = !pl.specActive;
               sfx.click();
               this.renderOrbs();
               this.renderSidePanel();
@@ -697,7 +732,7 @@ export class GameUI {
         const log = this.engine.barrows.collectionLog;
         const obtained = ALL_BARROWS_UNIQUES.filter(id => (log[id] || 0) > 0).length;
         title.textContent = `Barrows Log (${obtained}/${ALL_BARROWS_UNIQUES.length})`;
-        body.innerHTML = `
+        if (!setHtml(body, `
           <div class="barrows-summary">
             <div>Chests Looted: <strong>${this.engine.barrows.chestsLooted}</strong></div>
             <div>Uniques Found: <strong>${obtained} / ${ALL_BARROWS_UNIQUES.length}</strong></div>
@@ -714,18 +749,18 @@ export class GameUI {
             }).join('')}
           </div>
           <div class="panel-hint">Slay all 6 brothers & dig their mounds for max unique chance (~18% per full run)!</div>
-        `;
+        `)) return;
         break;
       }
 
       case 'settings': {
         title.textContent = 'Game Settings';
-        body.innerHTML = `
+        if (!setHtml(body, `
           <div class="settings-stack">
             <button id="set-audio" class="wide-btn ${sfx.enabled ? 'active' : ''}">Sound Effects: ${sfx.enabled ? 'ON' : 'OFF'}</button>
             <button id="set-save" class="wide-btn">Save Game Now</button>
-            <button id="set-adv" class="wide-btn">Load Barrows Adventurer (Lv.88)</button>
-            <button id="set-fresh" class="wide-btn">Start Fresh Lumbridge (Lv.3)</button>
+            <button id="set-adv" class="wide-btn">${this.resetLabel('set-adv', 'Load Barrows Adventurer (Lv.89)')}</button>
+            <button id="set-fresh" class="wide-btn">${this.resetLabel('set-fresh', 'Start Fresh Lumbridge (Lv.3)')}</button>
             <button id="set-title" class="wide-btn">Return to Title Screen</button>
             <div class="controls-guide">
               <strong>Controls:</strong><br/>
@@ -735,7 +770,7 @@ export class GameUI {
               • Long-press / Right-click: Options Menu
             </div>
           </div>
-        `;
+        `)) return;
         body.querySelector('#set-audio').addEventListener('click', () => {
           sfx.enabled = !sfx.enabled;
           this.renderSidePanel();
@@ -744,21 +779,22 @@ export class GameUI {
           const ok = this.engine.saveGame({ cameraAngle: this.renderer.cameraAngle, cameraZoom: this.renderer.cameraZoom });
           this.engine.addChat(ok ? 'Game saved to browser storage!' : 'Could not save game.', 'important');
         });
-        body.querySelector('#set-adv').addEventListener('click', () => {
+        body.querySelector('#set-adv').addEventListener('click', () => this.confirmReset('set-adv', () => {
           this.engine.initNewGame('adventurer', true);
           this.engine.markSessionActive(true);
           this.engine.saveGame({ cameraAngle: this.renderer.cameraAngle, cameraZoom: this.renderer.cameraZoom });
           if (this.isMobileLayout()) this.closeMobileOverlays();
           else this.setTab('inventory');
-        });
-        body.querySelector('#set-fresh').addEventListener('click', () => {
+        }));
+        body.querySelector('#set-fresh').addEventListener('click', () => this.confirmReset('set-fresh', () => {
           this.engine.initNewGame('fresh', true);
           this.engine.markSessionActive(true);
           this.engine.saveGame({ cameraAngle: this.renderer.cameraAngle, cameraZoom: this.renderer.cameraZoom });
           if (this.isMobileLayout()) this.closeMobileOverlays();
           else this.setTab('inventory');
-        });
+        }));
         body.querySelector('#set-title').addEventListener('click', () => {
+          this.resetArmed = null;
           this.engine.activeModal = 'welcome';
           this.engine.markSessionActive(false);
           this.engine.saveGame({ cameraAngle: this.renderer.cameraAngle, cameraZoom: this.renderer.cameraZoom });
@@ -776,13 +812,13 @@ export class GameUI {
       return;
     }
     this.el.dialogueBox.style.display = 'block';
-    this.el.dialogueBox.innerHTML = `
+    if (!setHtml(this.el.dialogueBox, `
       <div class="dlg-speaker">${dlg.speaker}</div>
       <div class="dlg-text">${dlg.text}</div>
       <div class="dlg-options">
         ${dlg.options.map((opt, idx) => `<button class="dlg-btn" data-dopt="${idx}">${opt.label}</button>`).join('')}
       </div>
-    `;
+    `)) return;
     this.el.dialogueBox.querySelectorAll('.dlg-btn').forEach(btn => {
       btn.addEventListener('click', () => {
         const opt = dlg.options[Number(btn.dataset.dopt)];
@@ -801,16 +837,16 @@ export class GameUI {
     const box = this.el.modalContent;
 
     if (mode === 'welcome') {
-      const hasSave = !!localStorage.getItem('osrs_barrows_clone_save_v1');
-      box.innerHTML = `
+      const hasSave = !!localStorage.getItem(SAVE_KEY);
+      if (!setHtml(box, `
         <div class="welcome-modal">
           <div class="welcome-crest">⚔</div>
           <h1>Old School RuneScape</h1>
           <p class="welcome-sub">Featuring Lumbridge Courtyard &amp; the Complete <strong>Barrows Brothers</strong> Minigame</p>
           <div class="welcome-actions">
             ${hasSave ? `<button id="w-continue" class="osrs-gold-btn primary">Continue Saved Adventure</button>` : ''}
-            <button id="w-adv" class="osrs-gold-btn primary">Play as Barrows Adventurer (Lv. 88)</button>
-            <button id="w-fresh" class="osrs-gold-btn">Start Fresh in Lumbridge (Lv. 3)</button>
+            <button id="w-adv" class="osrs-gold-btn primary">${this.resetLabel('w-adv', 'Play as Barrows Adventurer (Lv. 89)')}</button>
+            <button id="w-fresh" class="osrs-gold-btn">${this.resetLabel('w-fresh', 'Start Fresh in Lumbridge (Lv. 3)')}</button>
           </div>
           <div class="welcome-features">
             <div><strong>Authentic 600ms Ticks</strong><span>Protection prayers, hit splats, combo-eating &amp; XP drops</span></div>
@@ -818,7 +854,7 @@ export class GameUI {
             <div><strong>Crypts &amp; Catacombs</strong><span>Dig mounds, hunt the hidden tunnel, loot 24 Barrows uniques!</span></div>
           </div>
         </div>
-      `;
+      `)) return;
       const cBtn = box.querySelector('#w-continue');
       if (cBtn) {
         cBtn.addEventListener('click', () => {
@@ -829,29 +865,29 @@ export class GameUI {
           this.renderAll();
         });
       }
-      box.querySelector('#w-adv').addEventListener('click', () => {
+      box.querySelector('#w-adv').addEventListener('click', () => this.confirmReset('w-adv', () => {
         this.engine.initNewGame('adventurer', true);
         this.engine.activeModal = null;
         this.engine.markSessionActive(true);
         this.engine.saveGame({ cameraAngle: this.renderer.cameraAngle, cameraZoom: this.renderer.cameraZoom });
         sfx.teleport();
         this.renderAll();
-      });
-      box.querySelector('#w-fresh').addEventListener('click', () => {
+      }));
+      box.querySelector('#w-fresh').addEventListener('click', () => this.confirmReset('w-fresh', () => {
         this.engine.initNewGame('fresh', true);
         this.engine.activeModal = null;
         this.engine.markSessionActive(true);
         this.engine.saveGame({ cameraAngle: this.renderer.cameraAngle, cameraZoom: this.renderer.cameraZoom });
         sfx.click();
         this.renderAll();
-      });
+      }));
       return;
     }
 
     if (mode === 'bank') {
       const bank = this.engine.player.bank;
       const inv = this.engine.player.inventory;
-      box.innerHTML = `
+      if (!setHtml(box, `
         <div class="modal-header">
           <h2>Bank of Gielinor (${bank.length} items)</h2>
           <div class="modal-hdr-actions">
@@ -888,7 +924,7 @@ export class GameUI {
             </div>
           </div>
         </div>
-      `;
+      `)) return;
       box.querySelector('#modal-close').addEventListener('click', () => { this.engine.activeModal = null; this.renderModal(); });
       box.querySelector('#bank-dep-all').addEventListener('click', () => this.engine.depositAllInventory());
       box.querySelectorAll('[data-bidx]').forEach(btn => {
@@ -905,7 +941,7 @@ export class GameUI {
 
     if (mode === 'shop') {
       const gp = this.engine.countItem('coins');
-      box.innerHTML = `
+      if (!setHtml(box, `
         <div class="modal-header">
           <h2>Lumbridge General Store — Coins: <span style="color:#ffd94a">${gp.toLocaleString()} gp</span></h2>
           <button id="modal-close" class="small-osrs-btn danger">✕</button>
@@ -936,7 +972,7 @@ export class GameUI {
               ${slot.count > 1 ? `<span class="inv-stack ${formatStack(slot.count).cls}">${formatStack(slot.count).text}</span>` : ''}
             </button>`).join('')}
         </div>
-      `;
+      `)) return;
       box.querySelector('#modal-close').addEventListener('click', () => { this.engine.activeModal = null; this.renderModal(); });
       box.querySelectorAll('[data-buy]').forEach(btn => {
         btn.addEventListener('click', () => {
@@ -951,7 +987,7 @@ export class GameUI {
 
     if (mode === 'barrows_loot' && this.engine.lastBarrowsLoot) {
       const loot = this.engine.lastBarrowsLoot;
-      box.innerHTML = `
+      if (!setHtml(box, `
         <div class="loot-modal">
           <div class="modal-header">
             <h2>Barrows Chest #${loot.kc} Rewards!</h2>
@@ -980,7 +1016,7 @@ export class GameUI {
             <button id="loot-stay" class="osrs-gold-btn">Close &amp; Stay in Catacombs</button>
           </div>
         </div>
-      `;
+      `)) return;
       box.querySelector('#modal-close').addEventListener('click', () => { this.engine.activeModal = null; this.renderModal(); });
       box.querySelector('#loot-stay').addEventListener('click', () => { this.engine.activeModal = null; this.renderModal(); });
       box.querySelector('#loot-surface').addEventListener('click', () => {
@@ -998,10 +1034,12 @@ export class GameUI {
       if (this.chatFilter === 'loot') return m.category === 'loot' || m.category === 'important';
       return m.category === 'game' || m.category === 'important' || m.category === 'level';
     });
-    this.el.chatMessages.innerHTML = filtered.map(m =>
+    const box = this.el.chatMessages;
+    const wasAtBottom = box.scrollHeight - box.scrollTop - box.clientHeight < 24;
+    const changed = setHtml(box, filtered.map(m =>
       `<div class="chat-line cat-${m.category}"><span class="chat-ts">[${m.ts}]</span> ${m.text}</div>`
-    ).join('');
-    this.el.chatMessages.scrollTop = this.el.chatMessages.scrollHeight;
+    ).join(''));
+    if (changed && wasAtBottom) box.scrollTop = box.scrollHeight; // leave it alone while reading back
     if (this.el.mobileChatPreview) {
       const latest = this.engine.chatLog[this.engine.chatLog.length - 1];
       this.el.mobileChatPreview.textContent = latest ? latest.text : 'Chat';

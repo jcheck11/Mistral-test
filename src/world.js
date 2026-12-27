@@ -304,6 +304,7 @@ export function buildCatacombsMap() {
       objects.push({
         id: `door_h_${cx}_${ry}`,
         type: 'crypt_door',
+        axis: 'x',
         name: 'Crypt door',
         action: 'Open',
         x: cx,
@@ -321,6 +322,7 @@ export function buildCatacombsMap() {
       objects.push({
         id: `door_v_${rx}_${cy}`,
         type: 'crypt_door',
+        axis: 'y',
         name: 'Crypt door',
         action: 'Open',
         x: rx,
@@ -473,10 +475,10 @@ export function findPath(map, sx, sy, tx, ty, maxSteps = 120) {
   while (cur !== startIdx && cur !== -1) {
     path.push({ x: cur % w, y: (cur / w) | 0 });
     cur = parent[cur];
-    if (path.length > maxSteps) break;
   }
+  // The path is traced from the destination, so trim after reversing to keep the first steps
   path.reverse();
-  return path;
+  return path.slice(0, maxSteps);
 }
 
 export function getAdjacentWalkable(map, tx, ty, fromX, fromY) {

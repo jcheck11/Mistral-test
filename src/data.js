@@ -87,12 +87,12 @@ export const ITEMS = {
   law_rune: { id: 'law_rune', name: 'Law rune', stackable: true, value: 180, examine: 'Used for teleport spells.', icon: 'rune', color: '#4576d1', runeColor: '#1d4499' },
   rune_arrow: {
     id: 'rune_arrow', name: 'Rune arrow', stackable: true, value: 150,
-    slot: 'ammo', bonuses: { rng: 12, rngStr: 49 },
+    slot: 'ammo', ammoType: 'arrow', bonuses: { rng: 12, rngStr: 49 },
     examine: 'Arrows with rune heads.', icon: 'arrow', color: '#4fa8b8'
   },
   bolt_rack: {
     id: 'bolt_rack', name: 'Bolt rack', stackable: true, value: 120,
-    slot: 'ammo', bonuses: { rng: 15, rngStr: 55 },
+    slot: 'ammo', ammoType: 'bolt', bonuses: { rng: 15, rngStr: 55 },
     examine: 'A rack of bolts for Karil\'s crossbow.', icon: 'bolts', color: '#5c4c47'
   },
 
@@ -157,7 +157,7 @@ export const ITEMS = {
     examine: 'An ancient staff empowering the devastating Iban Blast spell.', icon: 'staff', color: '#8c2323'
   },
   magic_shortbow: {
-    id: 'magic_shortbow', name: 'Magic shortbow', value: 2400, slot: 'weapon', weaponType: 'ranged', speed: 3, twoHanded: true,
+    id: 'magic_shortbow', name: 'Magic shortbow', value: 2400, slot: 'weapon', weaponType: 'ranged', ammoType: 'arrow', speed: 3, twoHanded: true,
     req: { ranged: 50 }, bonuses: { rng: 69 },
     spec: { name: 'Snapshot', cost: 55, accMult: 1.0, dmgMult: 1.0, hits: 2, desc: 'Fires two rapid arrows at once!' },
     examine: 'A shortbow carved from magic logs.', icon: 'bow', color: '#6b4c8c'
@@ -252,7 +252,7 @@ export const ITEMS = {
 
   // Karil's Set
   karils_crossbow: {
-    id: 'karils_crossbow', name: 'Karil\'s crossbow', value: 420000, slot: 'weapon', weaponType: 'ranged', speed: 3, twoHanded: true, barrowsSet: 'karil',
+    id: 'karils_crossbow', name: 'Karil\'s crossbow', value: 420000, slot: 'weapon', weaponType: 'ranged', ammoType: 'bolt', speed: 3, twoHanded: true, barrowsSet: 'karil',
     req: { ranged: 70 }, bonuses: { rng: 84, rngStr: 55 }, examine: 'Karil the Tainted\'s rapid-fire repeating crossbow.', icon: 'crossbow', color: '#4d413b'
   },
   karils_coif: {
@@ -341,7 +341,7 @@ export const SPELLS = {
   },
   barrows_teleport: {
     id: 'barrows_teleport', name: 'Barrows Teleport', level: 1, type: 'teleport', dest: 'barrows',
-    runes: {}, xp: 25, color: '#8e6bd6', desc: 'Teleports you straight to the Morytania Barrows mounds!'
+    runes: {}, xp: 0, color: '#8e6bd6', desc: 'Teleports you straight to the Morytania Barrows mounds!'
   },
   wind_strike: {
     id: 'wind_strike', name: 'Wind Strike', level: 1, type: 'combat', maxHit: 8, xp: 11.5,
@@ -532,6 +532,8 @@ export const SHOP_STOCK = [
   { item: 'abyssal_whip', price: 1850000 },
   { item: 'magic_shortbow', price: 2800 },
   { item: 'rune_axe', price: 12500 },
+  { item: 'bronze_axe', price: 20 },
+  { item: 'fishing_net', price: 10 },
 ];
 
 export function createAdventurerPreset() {

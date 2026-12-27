@@ -92,6 +92,11 @@ let dragMoved = false;
 
 window.addEventListener('keydown', (e) => {
   keys.add(e.key.toLowerCase());
+  if (e.key === 'Escape' && engine.activeModal && engine.activeModal !== 'welcome') {
+    engine.activeModal = null;
+    ui.renderModal();
+    return;
+  }
   if (engine.activeModal) return;
 
   if (e.key === '1' || e.key === 'F1') { e.preventDefault(); ui.setTab('combat'); }
@@ -107,6 +112,8 @@ window.addEventListener('keydown', (e) => {
 });
 
 window.addEventListener('keyup', (e) => keys.delete(e.key.toLowerCase()));
+// Keys released while the window is unfocused never fire keyup, which left the camera spinning
+window.addEventListener('blur', () => keys.clear());
 
 function getCanvasCoords(clientX, clientY) {
   const rect = canvas.getBoundingClientRect();
@@ -176,10 +183,10 @@ function openContextMenuAt(clientX, clientY) {
 
 // Mouse Input
 canvas.addEventListener('mousedown', (e) => {
+  dragMoved = false; // a middle-button drag ends without a click event to clear this
   if (e.button === 1 || (e.button === 0 && e.altKey)) {
     isDraggingCam = true;
     dragStartX = e.clientX;
-    dragMoved = false;
     e.preventDefault();
   }
 });
@@ -312,6 +319,7 @@ setInterval(saveNow, 15000);
 // === MAIN 60FPS ANIMATION LOOP ===
 let lastFrame = performance.now();
 function loop(now) {
+  requestAnimationFrame(loop);
   const dt = Math.min(0.1, (now - lastFrame) / 1000);
   lastFrame = now;
 
@@ -323,8 +331,6 @@ function loop(now) {
   engine.updateFrame(now, dt);
   renderer.render(dt);
   ui.updateCompass();
-
-  requestAnimationFrame(loop);
 }
 requestAnimationFrame(loop);
 
