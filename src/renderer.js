@@ -10,6 +10,7 @@ export class GameRenderer {
     this.miniCanvas = minimapCanvas;
     this.mctx = minimapCanvas.getContext('2d');
     this.engine = engine;
+    this.hudTopRight = document.querySelector('.hud-top-right');
 
     this.cameraAngle = 0.52; // classic slight diagonal OSRS angle
     this.cameraZoom = 1.05;
@@ -326,8 +327,9 @@ export class GameRenderer {
       ctx.restore();
     }
 
-    // 8. Floating XP Drops (top-right side of game viewport)
+    // 8. Floating XP Drops, just left of the orbs and minimap so they are not hidden under them
     let xpBaseY = 92;
+    const xpRight = eng.xpDrops.length > 0 ? this.hudTopRight.getBoundingClientRect().left - 14 : 0;
     for (const xd of eng.xpDrops) {
       const y = xpBaseY - (1 - xd.life) * 58;
       ctx.save();
@@ -335,7 +337,7 @@ export class GameRenderer {
       ctx.font = 'bold 13px "Trebuchet MS", sans-serif';
       ctx.textAlign = 'right';
       const label = `+${xd.amount} ${xd.skill.charAt(0).toUpperCase() + xd.skill.slice(1)} XP`;
-      const x = this.viewW - 22;
+      const x = xpRight;
       ctx.fillStyle = '#000';
       ctx.fillText(label, x + 1, y + 1);
       ctx.fillStyle = '#ffe566';

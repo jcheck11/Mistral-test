@@ -9,6 +9,9 @@ A playable browser-based clone of **Old School RuneScape (OSRS)** built with van
   - All 6 canonical Morytania mounds (**Dharok, Ahrim, Karil, Guthan, Torag, Verac**) with Spade digging and underground crypts.
   - Authentic brother mechanics: **Dharok** hits massively harder at low HP, **Ahrim** casts Fire Wave & weakens Strength, **Karil** fires rapid crossbow bolts, **Guthan** heals on hit, **Torag** drains Run Energy, and **Verac** can pierce through Protect from Melee.
   - Randomized **Hidden Tunnel** each run leading to the 3×3 **Barrows Catacombs**, roaming crypt monsters for **Reward Potential %**, spooky underground **spectral prayer drain**, tunnel brother ambushes, and the **Barrows Reward Chest** with all **24 equipable Barrows unique pieces** and a **Collection Log**.
+- **Mining & Smithing**: Mine copper, tin and iron south-east of the bridge, or coal to runite in Lumbridge Dungeon. Smelt bars at the furnace and forge bronze-to-rune scimitars and armour at the anvil in the courtyard (bring a hammer).
+- **Slayer**: Vannaka in the courtyard assigns monsters that suit your level. Tasks pay Slayer XP and points for the **Slayer helmet** and other rewards. Cave crawlers need Slayer 10 and bloodvelds need 50.
+- **Lumbridge Dungeon & King Black Dragon**: Take the trapdoor north of the castle past Hill Giants, bloodvelds and lesser demons to the lair. Dragon breath hits up to 50 without an anti-dragon shield (sold in the General Store).
 - **Classic OSRS Systems**:
   - 28-slot Inventory, Worn Equipment paper-doll with Combat Bonuses & Barrows set effects, Banking, Lumbridge General Store, Standard Spellbook (**Iban Blast**, **Ice Burst**, **High Alchemy**, Teleports), and Prayer Book (Protection Prayers + **Piety**).
   - Skilling in Lumbridge (Woodcutting trees/oaks, Fishing shrimp/trout in the River Lum, Cooking on the range, burying bones, praying at altars).
@@ -23,3 +26,11 @@ python3 -m http.server 4173
 ```
 
 Then open `http://localhost:4173` in your browser.
+
+## Tests
+
+```bash
+npm test
+```
+
+Runs the engine tests with Node's built-in runner (Node 22 or newer, nothing to install).

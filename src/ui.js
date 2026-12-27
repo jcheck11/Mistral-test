@@ -395,6 +395,8 @@ export class GameUI {
   confirmReset(key, start) {
     if (localStorage.getItem(SAVE_KEY) && this.resetArmed !== key) {
       this.resetArmed = key;
+      clearTimeout(this.resetTimer);
+      this.resetTimer = setTimeout(() => { this.resetArmed = null; this.renderAll(); }, 5000);
       sfx.click();
     } else {
       this.resetArmed = null;
@@ -653,6 +655,8 @@ export class GameUI {
         const totalLvl = SKILLS.reduce((acc, { id }) => acc + this.engine.getBaseLevel(id), 0);
         title.textContent = `Skills (Total: ${totalLvl})`;
         if (!setHtml(body, `
+          <div class="panel-hint">Combat Level: <strong>${this.engine.getCombatLevel()}</strong></div>
+          <div class="panel-hint">Slayer (${this.engine.slayer.points} pts): ${this.engine.describeSlayerTask() || 'No task. Talk to Vannaka in Lumbridge.'}</div>
           <div class="skills-grid">
             ${SKILLS.map(({ id, name, icon }) => {
               const base = this.engine.getBaseLevel(id);
@@ -670,8 +674,6 @@ export class GameUI {
                 </div>`;
             }).join('')}
           </div>
-          <div class="panel-hint">Combat Level: <strong>${this.engine.getCombatLevel()}</strong></div>
-          <div class="panel-hint">Slayer (${this.engine.slayer.points} pts): ${this.engine.describeSlayerTask() || 'No task. Talk to Vannaka in Lumbridge.'}</div>
         `)) return;
         break;
       }

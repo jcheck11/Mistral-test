@@ -124,7 +124,7 @@ export function buildLumbridgeMap() {
     { id: 'lumb_portal', type: 'portal', name: 'Barrows Swamp Portal', action: 'Enter', dest: 'barrows', x: 12, y: 20, solid: true, examine: 'A swirling Morytania rift leading directly to the Barrows mounds!' },
 
     { id: 'lumb_furnace', type: 'furnace', name: 'Furnace', action: 'Smelt', x: 8, y: 20, solid: true, examine: 'Smelt ore into bars here.' },
-    { id: 'lumb_anvil', type: 'anvil', name: 'Anvil', action: 'Smith', x: 10, y: 21, solid: true, examine: 'Hammer bars into weapons and armour here.' },
+    { id: 'lumb_anvil', type: 'anvil', name: 'Anvil', action: 'Smith', x: 10, y: 20, solid: true, examine: 'Hammer bars into weapons and armour here.' },
     { id: 'slayer_master', type: 'slayer_master', name: 'Vannaka', action: 'Talk-to', x: 12, y: 15, solid: true, examine: 'A Slayer Master. He hands out monster-hunting assignments.' },
     { id: 'dungeon_down', type: 'ladder', name: 'Dungeon trapdoor', label: 'Dungeon', action: 'Climb-down', dest: 'dungeon', x: 11, y: 6, solid: true, examine: 'A ladder leads down into Lumbridge Dungeon.' },
 
@@ -432,17 +432,17 @@ export function buildDungeonMap() {
 
   const objects = [
     { id: 'dungeon_up', type: 'ladder', name: 'Ladder', label: 'Exit', action: 'Climb-up', dest: 'lumbridge', destX: 11, destY: 7, x: 3, y: 3, solid: true, examine: 'Back up to Lumbridge.' },
-    { id: 'lair_gate', type: 'lair_gate', name: 'Dragon\'s lair', action: 'Enter', dest: 'kbd_lair', x: 19, y: 25, solid: true, examine: 'Heat rolls out of the gate. The King Black Dragon waits inside. Bring an anti-dragon shield!' },
+    { id: 'lair_gate', type: 'lair_gate', name: 'Dragon\'s lair', action: 'Enter', dest: 'kbd_lair', x: 13, y: 20, solid: true, examine: 'Heat rolls out of the gate. The King Black Dragon waits inside. Bring an anti-dragon shield!' },
     rock('rock_d_fe_1', 'iron_ore', 2, 15),
     rock('rock_d_fe_2', 'iron_ore', 2, 17),
     rock('rock_d_coal_1', 'coal', 2, 20),
-    rock('rock_d_coal_2', 'coal', 4, 23),
-    rock('rock_d_coal_3', 'coal', 6, 23),
-    rock('rock_d_coal_4', 'coal', 8, 23),
-    rock('rock_d_mith_1', 'mithril_ore', 10, 21),
-    rock('rock_d_mith_2', 'mithril_ore', 10, 19),
-    rock('rock_d_addy_1', 'adamantite_ore', 10, 17),
-    rock('rock_d_rune_1', 'runite_ore', 10, 15),
+    rock('rock_d_coal_2', 'coal', 4, 21),
+    rock('rock_d_coal_3', 'coal', 6, 19),
+    rock('rock_d_coal_4', 'coal', 6, 21),
+    rock('rock_d_mith_1', 'mithril_ore', 8, 20),
+    rock('rock_d_mith_2', 'mithril_ore', 8, 18),
+    rock('rock_d_addy_1', 'adamantite_ore', 8, 16),
+    rock('rock_d_rune_1', 'runite_ore', 8, 14),
   ];
 
   const spawns = [
@@ -477,10 +477,10 @@ export function buildDragonLairMap() {
   return {
     id: 'kbd_lair', name: 'King Black Dragon Lair', width, height, tiles,
     objects: [
-      { id: 'lair_exit', type: 'ladder', name: 'Lair exit', label: 'Exit', action: 'Leave', dest: 'dungeon', destX: 19, destY: 24, x: 10, y: 18, solid: true, examine: 'Back to Lumbridge Dungeon.' },
+      { id: 'lair_exit', type: 'ladder', name: 'Lair exit', label: 'Exit', action: 'Leave', dest: 'dungeon', destX: 14, destY: 20, x: 8, y: 15, solid: true, examine: 'Back to Lumbridge Dungeon.' },
     ],
     spawns: [{ monsterId: 'king_black_dragon', x: 10, y: 7 }],
-    spawnPoint: { x: 10, y: 17 }, ambient: 'cavern', isUnderground: true,
+    spawnPoint: { x: 9, y: 15 }, ambient: 'cavern', isUnderground: true,
   };
 }
 
