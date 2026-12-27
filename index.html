@@ -1,0 +1,123 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <title>Old School RuneScape — Gielinor &amp; Barrows Minigame</title>
+  <meta name="description" content="Playable Old School RuneScape clone featuring Lumbridge Courtyard, 600ms tick combat, skilling, and the complete Barrows Brothers minigame." />
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%232b231a'/%3E%3Ctext x='16' y='23' text-anchor='middle' font-size='20' fill='%23f5cc3b'%3E%E2%9A%94%3C/text%3E%3C/svg%3E" />
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+  <main id="game-shell" aria-label="Old School RuneScape Game Viewport">
+    <canvas id="game-canvas"></canvas>
+
+    <!-- Top-Left: Hover Action, Region & Quick Teleport, Barrows Tracker -->
+    <header class="hud-top-left">
+      <div id="hover-action" class="hover-action">Walk here</div>
+      <div class="region-bar">
+        <span id="region-badge" class="region-badge">Lumbridge Courtyard</span>
+        <button id="btn-tele-lumb" class="tele-pill" title="Cast Lumbridge Teleport">Lumbridge</button>
+        <button id="btn-tele-barrows" class="tele-pill barrows-pill" title="Teleport directly to Barrows Mounds">Barrows</button>
+      </div>
+      <section id="barrows-hud" class="barrows-hud" aria-label="Barrows Brothers Tracker" style="display:none"></section>
+    </header>
+
+    <!-- Top-Right: Classic OSRS Orbs + Rotating Circular Minimap -->
+    <aside class="hud-top-right" aria-label="Minimap and Status Orbs">
+      <div class="orbs-col">
+        <div id="orb-hp" class="osrs-orb hp-orb" title="Hitpoints">
+          <div class="orb-circle">
+            <div id="orb-hp-fill" class="orb-fill hp-fill" style="height:100%"></div>
+            <span class="orb-ico">❤</span>
+          </div>
+          <span id="orb-hp-val" class="orb-val">75</span>
+        </div>
+
+        <button id="orb-pray" class="osrs-orb pray-orb clickable-orb" title="Prayer — Click to toggle Quick-Prayers (Spacebar)">
+          <div class="orb-circle">
+            <div id="orb-pray-fill" class="orb-fill pray-fill" style="height:100%"></div>
+            <span class="orb-ico">✦</span>
+          </div>
+          <span id="orb-pray-val" class="orb-val">60</span>
+        </button>
+
+        <button id="orb-run" class="osrs-orb run-orb clickable-orb active-orb" title="Run Energy — Click to toggle Run/Walk">
+          <div class="orb-circle">
+            <div id="orb-run-fill" class="orb-fill run-fill" style="height:100%"></div>
+            <span class="orb-ico">⚡</span>
+          </div>
+          <span id="orb-run-val" class="orb-val">100</span>
+        </button>
+
+        <button id="orb-spec" class="osrs-orb spec-orb clickable-orb" title="Special Attack — Click to arm Special Attack">
+          <div class="orb-circle">
+            <div id="orb-spec-fill" class="orb-fill spec-fill" style="height:100%"></div>
+            <span class="orb-ico">⚔</span>
+          </div>
+          <span id="orb-spec-val" class="orb-val">100</span>
+        </button>
+      </div>
+
+      <div id="minimap-wrap" class="minimap-wrap">
+        <button id="compass-btn" class="compass-btn" title="Click to face North">
+          <span id="compass-needle" class="compass-needle">N</span>
+        </button>
+        <button id="minimap-toggle-btn" class="minimap-toggle-btn" title="Hide or show minimap">🗺</button>
+        <canvas id="minimap-canvas" width="152" height="152" title="Click minimap to walk"></canvas>
+      </div>
+    </aside>
+
+    <!-- Bottom-Left: Dialogue Box + Classic Parchment Chatbox -->
+    <section class="hud-bottom-left" aria-label="Chat and Dialogue">
+      <div id="dialogue-box" class="dialogue-box" style="display:none"></div>
+      <button id="mobile-chat-fab" class="mobile-chat-fab" title="Toggle chat log">💬 <span id="mobile-chat-preview">Chat</span></button>
+      <div id="chatbox" class="chatbox">
+        <div id="chat-messages" class="chat-messages"></div>
+        <div class="chat-tabs">
+          <button class="chat-filter-btn active" data-filter="all">All</button>
+          <button class="chat-filter-btn" data-filter="game">Game</button>
+          <button class="chat-filter-btn" data-filter="combat">Combat</button>
+          <button class="chat-filter-btn" data-filter="loot">Loot</button>
+          <button id="chat-toggle-btn" class="chat-collapse-btn" title="Toggle chat">▾</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- Bottom-Right: Classic Stone Side Panel (Collapsible Drawer on Mobile!) -->
+    <aside id="side-hud" class="hud-bottom-right" aria-label="Character Interface">
+      <div class="osrs-tab-row top-tabs">
+        <button class="osrs-tab-btn" data-tab="combat" title="Combat Options (1)">⚔<span>Combat</span></button>
+        <button class="osrs-tab-btn" data-tab="skills" title="Skills">📊<span>Skills</span></button>
+        <button class="osrs-tab-btn" data-tab="barrows" title="Barrows Collection Log (6)">☠<span>Barrows</span></button>
+        <button class="osrs-tab-btn active" data-tab="inventory" title="Inventory (2)">🎒<span>Bag</span></button>
+      </div>
+
+      <div id="stone-panel" class="stone-panel">
+        <div class="panel-header-row">
+          <div id="panel-title" class="panel-title">Inventory</div>
+          <button id="panel-close-btn" class="panel-close-btn" title="Close panel">✕</button>
+        </div>
+        <div id="panel-body" class="panel-body"></div>
+      </div>
+
+      <div class="osrs-tab-row bottom-tabs">
+        <button class="osrs-tab-btn" data-tab="equipment" title="Worn Equipment (3)">🛡<span>Gear</span></button>
+        <button class="osrs-tab-btn" data-tab="prayer" title="Prayer Book (4)">✦<span>Prayer</span></button>
+        <button class="osrs-tab-btn" data-tab="spellbook" title="Spellbook (5)">✧<span>Magic</span></button>
+        <button class="osrs-tab-btn" data-tab="settings" title="Settings &amp; Controls">⚙<span>Opts</span></button>
+      </div>
+    </aside>
+
+    <!-- Classic OSRS Right-Click Context Menu -->
+    <div id="context-menu" class="context-menu" style="display:none"></div>
+
+    <!-- Modals (Welcome, Bank, General Store, Barrows Chest Rewards) -->
+    <div id="modal-backdrop" class="modal-backdrop" style="display:none">
+      <div id="modal-content" class="modal-content"></div>
+    </div>
+  </main>
+
+  <script type="module" src="./src/main.js"></script>
+</body>
+</html>
