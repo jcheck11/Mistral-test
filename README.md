@@ -5,6 +5,7 @@ A playable browser-based clone of **Old School RuneScape (OSRS)** built with van
 ## Features
 
 - **Authentic 600ms Tick System & 2.5D Rotatable Canvas**: Smooth camera rotation (`A`/`D`, Arrow keys, or Middle-click drag), scroll zoom, rotating circular minimap with clickable compass, yellow/red click markers, hit splats, overhead prayers, and floating XP drops.
+- **Animated Low-poly Models**: The player, monsters, scenery and item icons are 3D models built in code (`src/mesh.js`, `characters.js`, `scenery.js`, `icons.js`), with no image files. Worn gear and the tool in use show on the player, who turns, walks, runs and attacks.
 - **Complete Barrows Brothers Minigame**:
   - All 6 canonical Morytania mounds (**Dharok, Ahrim, Karil, Guthan, Torag, Verac**) with Spade digging and underground crypts.
   - Authentic brother mechanics: **Dharok** hits massively harder at low HP, **Ahrim** casts Fire Wave & weakens Strength, **Karil** fires rapid crossbow bolts, **Guthan** heals on hit, **Torag** drains Run Energy, and **Verac** can pierce through Protect from Melee.

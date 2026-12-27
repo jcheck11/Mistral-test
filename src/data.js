@@ -487,7 +487,7 @@ export const MONSTERS = {
   goblin: {
     id: 'goblin', name: 'Goblin', combatLevel: 5, maxHp: 12, att: 5, str: 4, def: 4, magDef: 0,
     style: 'melee', maxHit: 2, speed: 4, respawnTicks: 15, xpMult: 1,
-    color: '#4f7a38', accent: '#7a5230', size: 0.72,
+    color: '#4f7a38', accent: '#7a5230', size: 1,
     examine: 'An ugly green creature.',
     drops: [
       { item: 'bones', min: 1, max: 1, chance: 1.0 },
@@ -499,7 +499,7 @@ export const MONSTERS = {
   cow: {
     id: 'cow', name: 'Cow', combatLevel: 2, maxHp: 14, att: 2, str: 2, def: 2, magDef: 0,
     style: 'melee', maxHit: 1, speed: 5, respawnTicks: 18, xpMult: 1,
-    color: '#e8e4dc', accent: '#3d332c', size: 0.95, isQuadruped: true,
+    color: '#e8e4dc', accent: '#3d332c', size: 1, isQuadruped: true,
     examine: 'Converts grass to beef.',
     drops: [
       { item: 'bones', min: 1, max: 1, chance: 1.0 },
@@ -509,7 +509,7 @@ export const MONSTERS = {
   dark_wizard: {
     id: 'dark_wizard', name: 'Dark wizard', combatLevel: 20, maxHp: 28, att: 18, str: 14, def: 12, magDef: 25,
     style: 'magic', maxHit: 5, speed: 5, respawnTicks: 22, xpMult: 1.05,
-    color: '#2b2633', accent: '#9c2c2c', size: 0.85,
+    color: '#2b2633', accent: '#9c2c2c', size: 1,
     examine: 'He works with the dark arts.',
     drops: [
       { item: 'bones', min: 1, max: 1, chance: 1.0 },
@@ -525,7 +525,7 @@ export const MONSTERS = {
     id: 'dharok', brotherId: 'dharok', name: 'Dharok the Wretched', combatLevel: 115,
     maxHp: 100, att: 90, str: 95, def: 90, magDef: -20, rngDef: 85,
     style: 'melee', maxHit: 29, speed: 6, isBrother: true,
-    color: '#4c524a', accent: '#82947f', weaponVisual: 'greataxe', size: 1.08,
+    color: '#4c524a', accent: '#82947f', size: 1.05,
     cry: 'You dare disturb my rest!',
     tip: 'Use Protect from Melee! Hits harder at low HP (up to 58!). Weak to Magic.',
     examine: 'A towering spectral warrior wielding a massive greataxe.'
@@ -534,7 +534,7 @@ export const MONSTERS = {
     id: 'ahrim', brotherId: 'ahrim', name: 'Ahrim the Blighted', combatLevel: 98,
     maxHp: 100, att: 95, str: 80, def: 65, magDef: 95, rngDef: 20,
     style: 'magic', maxHit: 22, speed: 5, isBrother: true,
-    color: '#3c313b', accent: '#b8422b', weaponVisual: 'staff', size: 1.02,
+    color: '#3c313b', accent: '#b8422b', size: 1.05,
     cry: 'You dare disturb my rest!',
     tip: 'Use Protect from Magic! Weak to Ranged & Melee.',
     examine: 'A spectral mage crackling with fire magic.'
@@ -543,7 +543,7 @@ export const MONSTERS = {
     id: 'karil', brotherId: 'karil', name: 'Karil the Tainted', combatLevel: 98,
     maxHp: 100, att: 95, str: 85, def: 75, magDef: 45, rngDef: 95,
     style: 'ranged', maxHit: 18, speed: 3, isBrother: true,
-    color: '#4a3d36', accent: '#998270', weaponVisual: 'crossbow', size: 1.02,
+    color: '#4a3d36', accent: '#998270', size: 1.05,
     cry: 'You dare disturb my rest!',
     tip: 'Use Protect from Missiles! Fires rapid crossbow bolts. Weak to Melee.',
     examine: 'A spectral ranger aiming a repeating crossbow.'
@@ -552,7 +552,7 @@ export const MONSTERS = {
     id: 'guthan', brotherId: 'guthan', name: 'Guthan the Infested', combatLevel: 115,
     maxHp: 100, att: 90, str: 90, def: 90, magDef: -20, rngDef: 85,
     style: 'melee', maxHit: 22, speed: 5, isBrother: true,
-    color: '#485947', accent: '#8ab07d', weaponVisual: 'spear', size: 1.06,
+    color: '#485947', accent: '#8ab07d', size: 1.05,
     cry: 'You dare disturb my rest!',
     tip: 'Use Protect from Melee! Heals himself if he lands a hit. Weak to Magic.',
     examine: 'A spectral spearman draped in corrupted plate.'
@@ -561,7 +561,7 @@ export const MONSTERS = {
     id: 'torag', brotherId: 'torag', name: 'Torag the Corrupted', combatLevel: 115,
     maxHp: 100, att: 90, str: 90, def: 95, magDef: -20, rngDef: 88,
     style: 'melee', maxHit: 21, speed: 5, isBrother: true,
-    color: '#444852', accent: '#848da1', weaponVisual: 'hammers', size: 1.06,
+    color: '#444852', accent: '#848da1', size: 1.05,
     cry: 'You dare disturb my rest!',
     tip: 'Use Protect from Melee! Drains Run Energy on hit. Weak to Magic.',
     examine: 'A spectral juggernaut dual-wielding warhammers.'
@@ -570,7 +570,7 @@ export const MONSTERS = {
     id: 'verac', brotherId: 'verac', name: 'Verac the Defiled', combatLevel: 115,
     maxHp: 100, att: 90, str: 90, def: 85, magDef: -20, rngDef: 80,
     style: 'melee', maxHit: 23, speed: 5, isBrother: true,
-    color: '#595248', accent: '#baa579', weaponVisual: 'flail', size: 1.06,
+    color: '#595248', accent: '#baa579', size: 1.05,
     cry: 'You dare disturb my rest!',
     tip: 'Can hit THROUGH Protect from Melee (25% chance)! Keep HP topped up. Weak to Magic.',
     examine: 'A spectral warrior swinging a prayer-piercing flail.'
@@ -580,21 +580,21 @@ export const MONSTERS = {
   crypt_rat: {
     id: 'crypt_rat', name: 'Giant crypt rat', combatLevel: 76, maxHp: 45, att: 45, str: 38, def: 32, magDef: 0,
     style: 'melee', maxHit: 6, speed: 4, respawnTicks: 30, rewardPotential: 14,
-    color: '#6e6257', accent: '#a8907e', size: 0.72, isQuadruped: true,
+    color: '#6e6257', accent: '#a8907e', size: 1, isQuadruped: true,
     examine: 'A bloated rat thriving in the barrows tunnels.',
     drops: [{ item: 'bones', min: 1, max: 1, chance: 1.0 }]
   },
   bloodworm: {
     id: 'bloodworm', name: 'Bloodworm', combatLevel: 52, maxHp: 35, att: 38, str: 32, def: 26, magDef: 0,
     style: 'melee', maxHit: 5, speed: 4, respawnTicks: 30, rewardPotential: 12,
-    color: '#9c2d35', accent: '#d95763', size: 0.65, isQuadruped: true,
+    color: '#9c2d35', accent: '#d95763', size: 1, isQuadruped: true,
     examine: 'A wriggling crimson parasite of the crypts.',
     drops: []
   },
   skeleton: {
     id: 'skeleton', name: 'Skeleton', combatLevel: 77, maxHp: 52, att: 52, str: 46, def: 40, magDef: -5,
     style: 'melee', maxHit: 8, speed: 4, respawnTicks: 30, rewardPotential: 18,
-    color: '#d9d3c5', accent: '#7a756c', size: 0.88,
+    color: '#d9d3c5', accent: '#7a756c', size: 1,
     examine: 'The animated remains of an ancient warrior.',
     drops: [
       { item: 'bones', min: 1, max: 1, chance: 1.0 },
@@ -606,7 +606,7 @@ export const MONSTERS = {
   cave_crawler: {
     id: 'cave_crawler', name: 'Cave crawler', plural: 'cave crawlers', combatLevel: 23, maxHp: 22, att: 18, str: 16, def: 12, magDef: 0,
     style: 'melee', maxHit: 3, speed: 4, respawnTicks: 20, slayerLevel: 10,
-    color: '#5f7d4a', accent: '#8fb06a', size: 0.75, isQuadruped: true,
+    color: '#5f7d4a', accent: '#8fb06a', size: 1, isQuadruped: true,
     examine: 'It has a nasty bite. Requires Slayer 10.',
     drops: [
       { item: 'coins', min: 40, max: 160, chance: 0.7 },
@@ -617,7 +617,7 @@ export const MONSTERS = {
   hill_giant: {
     id: 'hill_giant', name: 'Hill Giant', plural: 'Hill Giants', combatLevel: 28, maxHp: 35, att: 22, str: 24, def: 26, magDef: 0,
     style: 'melee', maxHit: 4, speed: 6, respawnTicks: 25,
-    color: '#8a6d4c', accent: '#5e4630', headColor: '#c99a72', size: 1.35,
+    color: '#8a6d4c', accent: '#5e4630', size: 1.2,
     examine: 'A very large foe.',
     drops: [
       { item: 'big_bones', min: 1, max: 1, chance: 1.0 },
@@ -630,7 +630,7 @@ export const MONSTERS = {
   bloodveld: {
     id: 'bloodveld', name: 'Bloodveld', plural: 'bloodvelds', combatLevel: 76, maxHp: 80, att: 60, str: 45, def: 34, magDef: 0,
     style: 'melee', maxHit: 6, speed: 4, respawnTicks: 28, slayerLevel: 50,
-    color: '#9c4a4a', accent: '#d98080', size: 1.15, isQuadruped: true,
+    color: '#9c4a4a', accent: '#d98080', size: 1.05, isQuadruped: true,
     examine: 'The tongue of evil. Requires Slayer 50.',
     drops: [
       { item: 'bones', min: 1, max: 1, chance: 1.0 },
@@ -643,7 +643,7 @@ export const MONSTERS = {
   lesser_demon: {
     id: 'lesser_demon', name: 'Lesser demon', plural: 'lesser demons', combatLevel: 82, maxHp: 79, att: 68, str: 67, def: 71, magDef: -10,
     style: 'melee', maxHit: 8, speed: 4, respawnTicks: 30, aggroRange: 3,
-    color: '#8c2f22', accent: '#c4553a', headColor: '#a63a2a', size: 1.3,
+    color: '#8c2f22', accent: '#c4553a', size: 1.15,
     examine: 'Lesser, but still pretty big.',
     drops: [
       { item: 'fire_rune', min: 20, max: 60, chance: 0.5 },
@@ -657,7 +657,7 @@ export const MONSTERS = {
     id: 'king_black_dragon', name: 'King Black Dragon', plural: 'King Black Dragon', combatLevel: 276, maxHp: 240,
     att: 150, str: 150, def: 100, magDef: 10, rngDef: 60,
     style: 'melee', maxHit: 22, speed: 5, respawnTicks: 40, aggroRange: 8, attackRange: 8, radius: 0.8,
-    color: '#25252d', accent: '#5b2a3c', size: 2, isDragon: true, isBoss: true, cry: 'ROOOAR!',
+    color: '#25252d', accent: '#5b2a3c', size: 1.35, isDragon: true, isBoss: true, cry: 'ROOOAR!',
     examine: 'The biggest, meanest dragon around. Bring an anti-dragon shield!',
     drops: [
       { item: 'dragon_bones', min: 1, max: 1, chance: 1.0 },

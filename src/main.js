@@ -213,7 +213,7 @@ window.addEventListener('mouseup', () => {
 
 canvas.addEventListener('wheel', (e) => {
   e.preventDefault();
-  renderer.cameraZoom = Math.max(0.65, Math.min(1.65, renderer.cameraZoom - e.deltaY * 0.001));
+  renderer.cameraZoom = Math.max(0.65, Math.min(2.2, renderer.cameraZoom - e.deltaY * 0.001));
 }, { passive: false });
 
 canvas.addEventListener('click', (e) => {
@@ -273,7 +273,7 @@ canvas.addEventListener('touchmove', (e) => {
     const dx = e.touches[0].clientX - e.touches[1].clientX;
     const dy = e.touches[0].clientY - e.touches[1].clientY;
     const dist = Math.hypot(dx, dy);
-    renderer.cameraZoom = Math.max(0.65, Math.min(1.65, pinchStartZoom * (dist / pinchStartDist)));
+    renderer.cameraZoom = Math.max(0.65, Math.min(2.2, pinchStartZoom * (dist / pinchStartDist)));
     e.preventDefault();
   }
 }, { passive: false });
@@ -325,7 +325,7 @@ function loop(now) {
 
   if (keys.has('arrowleft') || keys.has('a')) renderer.cameraAngle -= dt * 2.1;
   if (keys.has('arrowright') || keys.has('d')) renderer.cameraAngle += dt * 2.1;
-  if (keys.has('arrowup') || keys.has('w')) renderer.cameraZoom = Math.min(1.65, renderer.cameraZoom + dt * 0.9);
+  if (keys.has('arrowup') || keys.has('w')) renderer.cameraZoom = Math.min(2.2, renderer.cameraZoom + dt * 0.9);
   if (keys.has('arrowdown') || keys.has('s')) renderer.cameraZoom = Math.max(0.65, renderer.cameraZoom - dt * 0.9);
 
   engine.updateFrame(now, dt);

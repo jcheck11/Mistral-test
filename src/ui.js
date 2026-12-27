@@ -1,4 +1,4 @@
-// Old School RuneScape Clone — Classic Stone UI, SVG Item Icons & Modals
+// Old School RuneScape Clone — Classic Stone UI, Item Icons & Modals
 
 import {
   ITEMS, SPELLS, PRAYERS, SHOP_STOCK, SKILLS,
@@ -8,6 +8,7 @@ import {
 } from './data.js';
 import { SAVE_KEY } from './engine.js';
 import { sfx } from './audio.js';
+import { itemIcon } from './icons.js';
 
 // The engine re-renders every 600ms tick. Rebuilding identical markup would swallow clicks that
 // straddle a tick and reset scrolling, so only touch the DOM when something actually changed.
@@ -28,98 +29,6 @@ export function formatStack(n) {
   if (n >= 10_000_000) return { text: `${Math.floor(n / 1_000_000)}M`, cls: 'stack-green' };
   if (n >= 100_000) return { text: `${Math.floor(n / 1_000)}K`, cls: 'stack-white' };
   return { text: String(n), cls: 'stack-yellow' };
-}
-
-// Crisp custom SVG sprite generator for all OSRS items
-export function itemIconSvg(itemId) {
-  const it = ITEMS[itemId];
-  if (!it) return '';
-  const c = it.color || '#ccc';
-  const rc = it.runeColor || '#fff';
-
-  switch (it.icon) {
-    case 'coins':
-      return `<svg viewBox="0 0 32 32"><circle cx="13" cy="19" r="7" fill="#d4a017" stroke="#5c4200" stroke-width="1.5"/><circle cx="19" cy="14" r="7" fill="#ffd94a" stroke="#6b4d00" stroke-width="1.5"/><circle cx="19" cy="14" r="4" fill="none" stroke="#c48f12" stroke-width="1"/></svg>`;
-    case 'spade':
-      return `<svg viewBox="0 0 32 32"><path d="M22 4 L27 9 L24 12 L19 7 Z" fill="#8c6239" stroke="#2e1d0d" stroke-width="1.2"/><line x1="21" y1="10" x2="11" y2="20" stroke="#9c6e3b" stroke-width="3" stroke-linecap="round"/><path d="M7 18 L14 25 L6 28 Z" fill="#9ea3a8" stroke="#222" stroke-width="1.3"/></svg>`;
-    case 'rune':
-      return `<svg viewBox="0 0 32 32"><polygon points="16,4 26,10 25,23 16,28 7,23 6,10" fill="#8f8b82" stroke="#2b2926" stroke-width="1.6"/><polygon points="16,8 22,12 21,21 16,24 11,21 10,12" fill="${c}" opacity="0.9"/><circle cx="16" cy="16" r="3.5" fill="${rc}"/></svg>`;
-    case 'scimitar':
-      return `<svg viewBox="0 0 32 32"><path d="M8 25 L12 21 M10 23 L7 20" stroke="#7d5228" stroke-width="2.5" stroke-linecap="round"/><path d="M11 21 Q22 17 25 5 Q20 13 13 18 Z" fill="${c}" stroke="#1a1a1a" stroke-width="1.3"/></svg>`;
-    case 'sword':
-      return `<svg viewBox="0 0 32 32"><line x1="8" y1="24" x2="24" y2="8" stroke="${c}" stroke-width="4" stroke-linecap="round"/><line x1="9" y1="18" x2="14" y2="23" stroke="#d4af37" stroke-width="2.5"/><line x1="6" y1="26" x2="10" y2="22" stroke="#6b4222" stroke-width="3"/></svg>`;
-    case 'dagger':
-      return `<svg viewBox="0 0 32 32"><path d="M12 20 L23 7 L20 16 Z" fill="${c}" stroke="#111" stroke-width="1.2"/><circle cx="22" cy="9" r="2.2" fill="#3cd956"/><line x1="9" y1="18" x2="14" y2="23" stroke="#d4af37" stroke-width="2.2"/><line x1="7" y1="25" x2="11" y2="21" stroke="#4a2e16" stroke-width="2.8"/></svg>`;
-    case 'whip':
-      return `<svg viewBox="0 0 32 32"><path d="M7 24 C10 12, 22 22, 25 8" fill="none" stroke="${c}" stroke-width="3.2" stroke-linecap="round" stroke-dasharray="3 1.5"/><line x1="6" y1="26" x2="10" y2="21" stroke="#c43b4b" stroke-width="3.5" stroke-linecap="round"/></svg>`;
-    case 'greataxe':
-      return `<svg viewBox="0 0 32 32"><line x1="7" y1="26" x2="24" y2="7" stroke="#5c4228" stroke-width="3"/><path d="M15 8 C22 4, 29 10, 25 18 C22 14, 18 12, 15 8 Z" fill="${c}" stroke="#1c1c1c" stroke-width="1.4"/><path d="M19 12 C13 10, 12 4, 18 5 Z" fill="${c}" stroke="#1c1c1c" stroke-width="1.2"/></svg>`;
-    case 'axe':
-      return `<svg viewBox="0 0 32 32"><line x1="8" y1="25" x2="22" y2="9" stroke="#7d5228" stroke-width="2.8"/><path d="M17 7 L26 11 L22 18 L16 13 Z" fill="${c}" stroke="#1c1c1c" stroke-width="1.3"/></svg>`;
-    case 'pickaxe':
-      return `<svg viewBox="0 0 32 32"><line x1="8" y1="26" x2="20" y2="11" stroke="#7d5228" stroke-width="2.8" stroke-linecap="round"/><path d="M9 8 Q20 5 27 20 Q20 12 9 8 Z" fill="${c}" stroke="#1c1c1c" stroke-width="1.3"/></svg>`;
-    case 'hammer':
-      return `<svg viewBox="0 0 32 32"><line x1="9" y1="26" x2="19" y2="12" stroke="#7d5228" stroke-width="3" stroke-linecap="round"/><rect x="12" y="6" width="15" height="8" rx="1.5" transform="rotate(32 19 10)" fill="${c}" stroke="#1c1c1c" stroke-width="1.3"/></svg>`;
-    case 'ore':
-      return `<svg viewBox="0 0 32 32"><path d="M6 22 L9 12 L17 8 L25 13 L27 22 L18 26 Z" fill="#6e675e" stroke="#1c1c1c" stroke-width="1.4"/><circle cx="13" cy="16" r="3" fill="${c}"/><circle cx="20" cy="19" r="3.4" fill="${c}"/><circle cx="19" cy="12.5" r="2" fill="${c}"/></svg>`;
-    case 'bar':
-      return `<svg viewBox="0 0 32 32"><path d="M5 21 L10 12 L27 12 L24 21 Z" fill="${c}" stroke="#1c1c1c" stroke-width="1.4"/><path d="M10 12 L27 12 L26 15 L8.5 15 Z" fill="rgba(255,255,255,0.3)"/></svg>`;
-    case 'staff':
-      return `<svg viewBox="0 0 32 32"><line x1="8" y1="26" x2="22" y2="8" stroke="#5e3c22" stroke-width="3" stroke-linecap="round"/><circle cx="23" cy="8" r="4.5" fill="${c}" stroke="#ffd84d" stroke-width="1.4"/></svg>`;
-    case 'bow':
-      return `<svg viewBox="0 0 32 32"><path d="M10 6 Q24 16 10 26" fill="none" stroke="${c}" stroke-width="3.2" stroke-linecap="round"/><line x1="10" y1="6" x2="10" y2="26" stroke="#dedede" stroke-width="1.2"/></svg>`;
-    case 'crossbow':
-      return `<svg viewBox="0 0 32 32"><path d="M9 9 Q19 10 23 19" fill="none" stroke="${c}" stroke-width="3"/><line x1="8" y1="23" x2="22" y2="9" stroke="#6b492b" stroke-width="3.2"/><line x1="9" y1="9" x2="23" y2="19" stroke="#ccc" stroke-width="1"/></svg>`;
-    case 'spear':
-      return `<svg viewBox="0 0 32 32"><line x1="6" y1="26" x2="23" y2="9" stroke="#6b5233" stroke-width="2.6"/><polygon points="27,5 24,13 19,8" fill="${c}" stroke="#1c1c1c" stroke-width="1.2"/></svg>`;
-    case 'flail':
-      return `<svg viewBox="0 0 32 32"><line x1="7" y1="25" x2="17" y2="15" stroke="#6b4c28" stroke-width="3"/><line x1="17" y1="15" x2="23" y2="10" stroke="#aaa" stroke-width="1.6" stroke-dasharray="2 1"/><circle cx="24" cy="9" r="4.5" fill="${c}" stroke="#1a1a1a" stroke-width="1.4"/></svg>`;
-    case 'hammers':
-      return `<svg viewBox="0 0 32 32"><line x1="8" y1="25" x2="16" y2="13" stroke="#6b4c28" stroke-width="2.4"/><rect x="12" y="7" width="9" height="6" rx="1" fill="${c}" stroke="#111"/><line x1="16" y1="26" x2="24" y2="14" stroke="#6b4c28" stroke-width="2.4"/><rect x="20" y="9" width="9" height="6" rx="1" fill="${c}" stroke="#111"/></svg>`;
-    case 'helm':
-      return `<svg viewBox="0 0 32 32"><path d="M7 22 L7 13 C7 7 25 7 25 13 L25 22 L20 25 L12 25 Z" fill="${c}" stroke="#1b1b1b" stroke-width="1.5"/><rect x="11" y="15" width="10" height="3" fill="#141414"/></svg>`;
-    case 'hood':
-      return `<svg viewBox="0 0 32 32"><path d="M16 5 L25 14 L23 25 L9 25 L7 14 Z" fill="${c}" stroke="#1b1b1b" stroke-width="1.5"/><ellipse cx="16" cy="17" rx="5" ry="5" fill="#181818"/></svg>`;
-    case 'body':
-      return `<svg viewBox="0 0 32 32"><path d="M9 7 L23 7 L28 13 L24 17 L22 15 L22 26 L10 26 L10 15 L8 17 L4 13 Z" fill="${c}" stroke="#1a1a1a" stroke-width="1.5"/></svg>`;
-    case 'legs':
-      return `<svg viewBox="0 0 32 32"><path d="M9 6 L23 6 L24 26 L18 26 L16 15 L14 26 L8 26 Z" fill="${c}" stroke="#1a1a1a" stroke-width="1.5"/></svg>`;
-    case 'shield':
-      return `<svg viewBox="0 0 32 32"><path d="M7 6 L25 6 L25 16 C25 22 16 27 16 27 C16 27 7 22 7 16 Z" fill="${c}" stroke="#1a1a1a" stroke-width="1.5"/><line x1="16" y1="8" x2="16" y2="24" stroke="rgba(255,255,255,0.35)" stroke-width="2"/></svg>`;
-    case 'cape':
-      return `<svg viewBox="0 0 32 32"><path d="M10 6 L22 6 L26 26 L16 23 L6 26 Z" fill="${c}" stroke="#241208" stroke-width="1.4"/></svg>`;
-    case 'amulet':
-      return `<svg viewBox="0 0 32 32"><path d="M10 7 Q16 20 22 7" fill="none" stroke="#d4af37" stroke-width="2"/><polygon points="16,16 21,21 16,27 11,21" fill="${c}" stroke="#2b1a00" stroke-width="1.4"/></svg>`;
-    case 'gloves':
-      return `<svg viewBox="0 0 32 32"><rect x="6" y="12" width="8" height="11" rx="2" fill="${c}" stroke="#1a1a1a" stroke-width="1.3"/><rect x="18" y="12" width="8" height="11" rx="2" fill="${c}" stroke="#1a1a1a" stroke-width="1.3"/></svg>`;
-    case 'boots':
-      return `<svg viewBox="0 0 32 32"><path d="M7 9 L14 9 L14 23 L5 23 L5 18 L7 18 Z" fill="${c}" stroke="#1a1a1a" stroke-width="1.3"/><path d="M18 9 L25 9 L25 18 L27 18 L27 23 L18 23 Z" fill="${c}" stroke="#1a1a1a" stroke-width="1.3"/></svg>`;
-    case 'ring':
-      return `<svg viewBox="0 0 32 32"><circle cx="16" cy="17" r="7" fill="none" stroke="${c}" stroke-width="4"/><circle cx="16" cy="10" r="3" fill="#ff5252" stroke="#1a1a1a"/></svg>`;
-    case 'arrow':
-    case 'bolts':
-      return `<svg viewBox="0 0 32 32"><line x1="7" y1="25" x2="23" y2="9" stroke="#8c6239" stroke-width="2.5"/><polygon points="26,6 23,13 19,9" fill="${c}"/><line x1="6" y1="22" x2="10" y2="26" stroke="#fff" stroke-width="2"/></svg>`;
-    case 'potion':
-      return `<svg viewBox="0 0 32 32"><rect x="13" y="5" width="6" height="5" fill="#9c7a52" stroke="#1a1a1a"/><path d="M12 10 L20 10 L24 23 C24 26 21 27 16 27 C11 27 8 26 8 23 Z" fill="#cbd5e1" opacity="0.35" stroke="#1a1a1a" stroke-width="1.4"/><path d="M10 17 L22 17 L23 23 C23 25 20 26 16 26 C12 26 9 25 9 23 Z" fill="${c}"/></svg>`;
-    case 'shark':
-    case 'fish':
-    case 'lobster':
-      return `<svg viewBox="0 0 32 32"><ellipse cx="15" cy="17" rx="9" ry="5.5" fill="${c}" stroke="#1a1a1a" stroke-width="1.4"/><polygon points="23,17 29,12 29,22" fill="${c}" stroke="#1a1a1a" stroke-width="1.2"/><circle cx="10" cy="15.5" r="1.4" fill="#111"/></svg>`;
-    case 'karambwan':
-      return `<svg viewBox="0 0 32 32"><circle cx="16" cy="16" r="8" fill="${c}" stroke="#1a2e17" stroke-width="1.5"/><path d="M8 16 L4 12 M24 16 L28 12 M16 8 L16 4 M10 22 L7 27 M22 22 L25 27" stroke="${c}" stroke-width="2.5" stroke-linecap="round"/></svg>`;
-    case 'bones':
-      return `<svg viewBox="0 0 32 32"><line x1="9" y1="23" x2="23" y2="9" stroke="${c}" stroke-width="4.5" stroke-linecap="round"/><circle cx="8" cy="21" r="2.6" fill="${c}"/><circle cx="11" cy="24" r="2.6" fill="${c}"/><circle cx="21" cy="8" r="2.6" fill="${c}"/><circle cx="24" cy="11" r="2.6" fill="${c}"/></svg>`;
-    case 'logs':
-      return `<svg viewBox="0 0 32 32"><rect x="5" y="13" width="22" height="8" rx="3" fill="${c}" stroke="#2b190a" stroke-width="1.4"/><ellipse cx="25" cy="17" rx="2.5" ry="4" fill="#c9a06b"/></svg>`;
-    case 'net':
-      return `<svg viewBox="0 0 32 32"><rect x="6" y="8" width="20" height="16" rx="2" fill="none" stroke="${c}" stroke-width="2"/><path d="M6 16 H26 M16 8 V24 M11 8 V24 M21 8 V24" stroke="${c}" stroke-width="1.1"/></svg>`;
-    case 'hide':
-      return `<svg viewBox="0 0 32 32"><path d="M7 9 Q16 5 25 9 L23 23 Q16 27 9 23 Z" fill="${c}" stroke="#2b221a" stroke-width="1.4"/></svg>`;
-    case 'key':
-      return `<svg viewBox="0 0 32 32"><circle cx="12" cy="12" r="5" fill="none" stroke="${c}" stroke-width="3"/><line x1="16" y1="16" x2="25" y2="25" stroke="${c}" stroke-width="3"/><line x1="21" y1="21" x2="24" y2="18" stroke="${c}" stroke-width="2.5"/></svg>`;
-    default:
-      return `<svg viewBox="0 0 32 32"><rect x="7" y="7" width="18" height="18" rx="3" fill="${c}" stroke="#111"/></svg>`;
-  }
 }
 
 export class GameUI {
@@ -533,7 +442,7 @@ export class GameUI {
               : '';
             html += `
               <button class="inv-slot" data-inv="${i}" title="${def?.name || slot.id}: ${def?.examine || ''}">
-                ${itemIconSvg(slot.id)}
+                ${itemIcon(slot.id)}
                 ${stackHtml}
               </button>`;
           }
@@ -573,7 +482,7 @@ export class GameUI {
             ? `<span class="inv-stack stack-yellow">${formatStack(eq.ammoCount).text}</span>` : '';
           return `
             <button class="eq-slot ${itemId ? 'filled' : ''}" data-eq="${slot}" title="${itemId ? `${ITEMS[itemId]?.name} (Click to unequip)` : label}">
-              ${itemId ? itemIconSvg(itemId) : `<span class="eq-placeholder">${label}</span>`}
+              ${itemId ? itemIcon(itemId) : `<span class="eq-placeholder">${label}</span>`}
               ${countHtml}
             </button>`;
         };
@@ -748,7 +657,7 @@ export class GameUI {
               const def = ITEMS[id];
               return `
                 <div class="clog-item ${cnt > 0 ? 'found' : 'missing'}" title="${def.name}${cnt > 0 ? ` (Obtained x${cnt})` : ' (Not yet obtained)'}">
-                  ${itemIconSvg(id)}
+                  ${itemIcon(id)}
                   ${cnt > 0 ? `<span class="clog-cnt">${cnt}</span>` : ''}
                 </div>`;
             }).join('')}
@@ -912,7 +821,7 @@ export class GameUI {
                 const st = formatStack(entry.count);
                 return `
                   <button class="inv-slot" data-bidx="${idx}" title="${def?.name} (x${entry.count})">
-                    ${itemIconSvg(entry.id)}
+                    ${itemIcon(entry.id)}
                     <span class="inv-stack ${st.cls}">${st.text}</span>
                   </button>`;
               }).join('')}
@@ -925,7 +834,7 @@ export class GameUI {
                 const def = ITEMS[slot.id];
                 return `
                   <button class="inv-slot" data-didx="${idx}" title="Deposit ${def?.name}">
-                    ${itemIconSvg(slot.id)}
+                    ${itemIcon(slot.id)}
                     ${slot.count > 1 ? `<span class="inv-stack ${formatStack(slot.count).cls}">${formatStack(slot.count).text}</span>` : ''}
                   </button>`;
               }).join('')}
@@ -960,7 +869,7 @@ export class GameUI {
             const bulk = def.stackable ? 50 : 1;
             return `
               <div class="shop-card">
-                <div class="shop-icon">${itemIconSvg(st.item)}</div>
+                <div class="shop-icon">${itemIcon(st.item)}</div>
                 <div class="shop-meta">
                   <div class="shop-name">${def.name}</div>
                   <div class="shop-price">${st.price.toLocaleString()} gp</div>
@@ -976,7 +885,7 @@ export class GameUI {
         <div class="shop-sell-row">
           ${this.engine.player.inventory.map((slot, idx) => slot.id === 'coins' ? '' : `
             <button class="inv-slot" data-sell="${idx}" title="Sell ${ITEMS[slot.id]?.name}">
-              ${itemIconSvg(slot.id)}
+              ${itemIcon(slot.id)}
               ${slot.count > 1 ? `<span class="inv-stack ${formatStack(slot.count).cls}">${formatStack(slot.count).text}</span>` : ''}
             </button>`).join('')}
         </div>
@@ -1012,7 +921,7 @@ export class GameUI {
             const ready = lvl >= r.level && this.engine.hasMaterials(r);
             return `
               <div class="shop-card ${ready ? '' : 'unavailable'}">
-                <div class="shop-icon">${itemIconSvg(r.item)}</div>
+                <div class="shop-icon">${itemIcon(r.item)}</div>
                 <div class="shop-meta">
                   <div class="shop-name">${ITEMS[r.item].name}</div>
                   <div class="shop-price">Lvl ${r.level}</div>
@@ -1041,7 +950,7 @@ export class GameUI {
         <div class="shop-grid">
           ${SLAYER_REWARDS.map(r => `
             <div class="shop-card ${points >= r.cost ? '' : 'unavailable'}">
-              <div class="shop-icon">${r.item ? itemIconSvg(r.item) : ''}</div>
+              <div class="shop-icon">${r.item ? itemIcon(r.item) : ''}</div>
               <div class="shop-meta">
                 <div class="shop-name">${r.name}</div>
                 <div class="shop-price">${r.cost} points</div>
@@ -1077,7 +986,7 @@ export class GameUI {
               const def = ITEMS[r.id];
               return `
                 <div class="loot-card ${r.isUnique ? 'unique' : ''}">
-                  <div class="loot-icon">${itemIconSvg(r.id)}</div>
+                  <div class="loot-icon">${itemIcon(r.id)}</div>
                   <div class="loot-name">${def?.name}</div>
                   <div class="loot-qty">x${r.count.toLocaleString()}</div>
                   ${r.isNewLog ? `<span class="new-log-tag">NEW LOG!</span>` : ''}
