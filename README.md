@@ -1,3 +1,25 @@
-# Mistral-test
+# Old School RuneScape — Gielinor & Barrows Clone
 
-Interactive web projects.
+A playable browser-based clone of **Old School RuneScape (OSRS)** built with vanilla HTML, CSS, and JavaScript, featuring **Lumbridge Courtyard** and the complete **Barrows Brothers** minigame.
+
+## Features
+
+- **Authentic 600ms Tick System & 2.5D Rotatable Canvas**: Smooth camera rotation (`A`/`D`, Arrow keys, or Middle-click drag), scroll zoom, rotating circular minimap with clickable compass, yellow/red click markers, hit splats, overhead prayers, and floating XP drops.
+- **Complete Barrows Brothers Minigame**:
+  - All 6 canonical Morytania mounds (**Dharok, Ahrim, Karil, Guthan, Torag, Verac**) with Spade digging and underground crypts.
+  - Authentic brother mechanics: **Dharok** hits massively harder at low HP, **Ahrim** casts Fire Wave & weakens Strength, **Karil** fires rapid crossbow bolts, **Guthan** heals on hit, **Torag** drains Run Energy, and **Verac** can pierce through Protect from Melee.
+  - Randomized **Hidden Tunnel** each run leading to the 3×3 **Barrows Catacombs**, roaming crypt monsters for **Reward Potential %**, spooky underground **spectral prayer drain**, tunnel brother ambushes, and the **Barrows Reward Chest** with all **24 equipable Barrows unique pieces** and a **Collection Log**.
+- **Classic OSRS Systems**:
+  - 28-slot Inventory, Worn Equipment paper-doll with Combat Bonuses & Barrows set effects, Banking, Lumbridge General Store, Standard Spellbook (**Iban Blast**, **Ice Burst**, **High Alchemy**, Teleports), and Prayer Book (Protection Prayers + **Piety**).
+  - Skilling in Lumbridge (Woodcutting trees/oaks, Fishing shrimp/trout in the River Lum, Cooking on the range, burying bones, praying at altars).
+  - Special attacks (**Dragon Dagger**, **Dragon Scimitar**, **Abyssal Whip**, **Magic Shortbow**), Karambwan combo-eating, procedural Web Audio retro SFX, and automatic `localStorage` save/load.
+
+## Running Locally
+
+Serve the repository root with any static HTTP server:
+
+```bash
+python3 -m http.server 4173
+```
+
+Then open `http://localhost:4173` in your browser.
