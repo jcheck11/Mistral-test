@@ -26,22 +26,22 @@ export function xpForLevel(lvl) {
 }
 
 export const SKILLS = [
-  { id: 'attack', name: 'Attack', color: '#c83232' },
-  { id: 'hitpoints', name: 'Hitpoints', color: '#d84545' },
-  { id: 'mining', name: 'Woodcutting', alias: 'woodcutting', color: '#4d8b31' },
-  { id: 'strength', name: 'Strength', color: '#2b9c5b' },
-  { id: 'ranged', name: 'Ranged', color: '#3b8c3b' },
-  { id: 'fishing', name: 'Fishing', color: '#4c86b8' },
-  { id: 'defence', name: 'Defence', color: '#6b8cc7' },
-  { id: 'prayer', name: 'Prayer', color: '#d9d3a3' },
-  { id: 'cooking', name: 'Cooking', color: '#8f4fa8' },
-  { id: 'magic', name: 'Magic', color: '#4b65d1' },
+  { id: 'attack', name: 'Attack', icon: '⚔' },
+  { id: 'hitpoints', name: 'Hitpoints', icon: '❤' },
+  { id: 'strength', name: 'Strength', icon: '💪' },
+  { id: 'ranged', name: 'Ranged', icon: '➶' },
+  { id: 'defence', name: 'Defence', icon: '🛡' },
+  { id: 'prayer', name: 'Prayer', icon: '✦' },
+  { id: 'magic', name: 'Magic', icon: '✧' },
+  { id: 'slayer', name: 'Slayer', icon: '💀' },
+  { id: 'mining', name: 'Mining', icon: '⛏' },
+  { id: 'smithing', name: 'Smithing', icon: '🔨' },
+  { id: 'woodcutting', name: 'Woodcut', icon: '🪓' },
+  { id: 'fishing', name: 'Fishing', icon: '🐟' },
+  { id: 'cooking', name: 'Cooking', icon: '🔥' },
 ];
 
-export const SKILL_IDS = [
-  'attack', 'strength', 'defence', 'ranged', 'prayer',
-  'magic', 'hitpoints', 'woodcutting', 'fishing', 'cooking'
-];
+export const SKILL_IDS = SKILLS.map(s => s.id);
 
 export const EQUIPMENT_SLOTS = [
   'head', 'cape', 'neck', 'ammo', 'weapon',
@@ -76,6 +76,16 @@ export const ITEMS = {
     examine: 'Useful for catching shrimp and trout along the River Lum.', icon: 'net', color: '#bfa67a'
   },
 
+  bronze_pickaxe: {
+    id: 'bronze_pickaxe', name: 'Bronze pickaxe', value: 16, slot: 'weapon', weaponType: 'melee', speed: 5,
+    bonuses: { att: 4, str: 5 }, examine: 'Used for mining rocks.', icon: 'pickaxe', color: '#a86b3a'
+  },
+  rune_pickaxe: {
+    id: 'rune_pickaxe', name: 'Rune pickaxe', value: 32000, slot: 'weapon', weaponType: 'melee', speed: 5,
+    req: { attack: 40 }, bonuses: { att: 26, str: 29 }, examine: 'Mines rocks much faster than bronze.', icon: 'pickaxe', color: '#4fa8b8'
+  },
+  hammer: { id: 'hammer', name: 'Hammer', value: 5, examine: 'Good for hitting things. Needed at an anvil.', icon: 'hammer', color: '#8f959c' },
+
   // Runes & Ammo
   air_rune: { id: 'air_rune', name: 'Air rune', stackable: true, value: 5, examine: 'One of the 4 basic elemental runes.', icon: 'rune', color: '#d8e4ed', runeColor: '#ffffff' },
   water_rune: { id: 'water_rune', name: 'Water rune', stackable: true, value: 5, examine: 'One of the 4 basic elemental runes.', icon: 'rune', color: '#5fa4e6', runeColor: '#2d76c4' },
@@ -87,12 +97,12 @@ export const ITEMS = {
   law_rune: { id: 'law_rune', name: 'Law rune', stackable: true, value: 180, examine: 'Used for teleport spells.', icon: 'rune', color: '#4576d1', runeColor: '#1d4499' },
   rune_arrow: {
     id: 'rune_arrow', name: 'Rune arrow', stackable: true, value: 150,
-    slot: 'ammo', bonuses: { rng: 12, rngStr: 49 },
+    slot: 'ammo', ammoType: 'arrow', bonuses: { rng: 12, rngStr: 49 },
     examine: 'Arrows with rune heads.', icon: 'arrow', color: '#4fa8b8'
   },
   bolt_rack: {
     id: 'bolt_rack', name: 'Bolt rack', stackable: true, value: 120,
-    slot: 'ammo', bonuses: { rng: 15, rngStr: 55 },
+    slot: 'ammo', ammoType: 'bolt', bonuses: { rng: 15, rngStr: 55 },
     examine: 'A rack of bolts for Karil\'s crossbow.', icon: 'bolts', color: '#5c4c47'
   },
 
@@ -120,6 +130,9 @@ export const ITEMS = {
   logs: { id: 'logs', name: 'Logs', value: 12, examine: 'A number of wooden logs.', icon: 'logs', color: '#7a5230' },
   oak_logs: { id: 'oak_logs', name: 'Oak logs', value: 45, examine: 'Logs cut from an oak tree.', icon: 'logs', color: '#9c6e3b' },
   bones: { id: 'bones', name: 'Bones', value: 40, action: 'Bury', prayerXp: 15, examine: 'Bones are for burying!', icon: 'bones', color: '#e6e1d3' },
+  big_bones: { id: 'big_bones', name: 'Big bones', value: 120, action: 'Bury', prayerXp: 45, examine: 'Ew, it\'s a pile of big bones.', icon: 'bones', color: '#d9d0b8' },
+  dragon_bones: { id: 'dragon_bones', name: 'Dragon bones', value: 2000, action: 'Bury', prayerXp: 72, examine: 'These would feed a dog for months!', icon: 'bones', color: '#c9b98f' },
+  black_dragonhide: { id: 'black_dragonhide', name: 'Black dragonhide', value: 2800, examine: 'The scaly rough hide of the King Black Dragon.', icon: 'hide', color: '#33333d' },
   cowhide: { id: 'cowhide', name: 'Cowhide', value: 110, examine: 'I should take this to a tanner or sell it.', icon: 'hide', color: '#9c8a72' },
   crystal_key_half: { id: 'crystal_key_half', name: 'Loop half of key', value: 16500, examine: 'A rare half of a crystal key.', icon: 'key', color: '#78d4e8' },
 
@@ -157,7 +170,7 @@ export const ITEMS = {
     examine: 'An ancient staff empowering the devastating Iban Blast spell.', icon: 'staff', color: '#8c2323'
   },
   magic_shortbow: {
-    id: 'magic_shortbow', name: 'Magic shortbow', value: 2400, slot: 'weapon', weaponType: 'ranged', speed: 3, twoHanded: true,
+    id: 'magic_shortbow', name: 'Magic shortbow', value: 2400, slot: 'weapon', weaponType: 'ranged', ammoType: 'arrow', speed: 3, twoHanded: true,
     req: { ranged: 50 }, bonuses: { rng: 69 },
     spec: { name: 'Snapshot', cost: 55, accMult: 1.0, dmgMult: 1.0, hits: 2, desc: 'Fires two rapid arrows at once!' },
     examine: 'A shortbow carved from magic logs.', icon: 'bow', color: '#6b4c8c'
@@ -169,15 +182,15 @@ export const ITEMS = {
     bonuses: { def: 32, str: 3, pray: 3 }, examine: 'A regal fremennik helm.', icon: 'helm', color: '#d4c89a'
   },
   rune_platebody: {
-    id: 'rune_platebody', name: 'Rune platebody', value: 65000, slot: 'body',
+    id: 'rune_platebody', name: 'Rune platebody', value: 65000, slot: 'body', req: { defence: 40 },
     bonuses: { def: 82, mag: -20 }, examine: 'Provides excellent protection.', icon: 'body', color: '#4fa8b8'
   },
   rune_platelegs: {
-    id: 'rune_platelegs', name: 'Rune platelegs', value: 64000, slot: 'legs',
+    id: 'rune_platelegs', name: 'Rune platelegs', value: 64000, slot: 'legs', req: { defence: 40 },
     bonuses: { def: 51, mag: -15 }, examine: 'These look pretty heavy.', icon: 'legs', color: '#4fa8b8'
   },
   rune_kiteshield: {
-    id: 'rune_kiteshield', name: 'Rune kiteshield', value: 54400, slot: 'shield',
+    id: 'rune_kiteshield', name: 'Rune kiteshield', value: 54400, slot: 'shield', req: { defence: 40 },
     bonuses: { def: 46, mag: -6 }, examine: 'A large metal shield.', icon: 'shield', color: '#4fa8b8'
   },
   black_dhide_body: {
@@ -210,6 +223,28 @@ export const ITEMS = {
   berserker_ring: {
     id: 'berserker_ring', name: 'Berserker ring', value: 3200000, slot: 'ring',
     bonuses: { str: 4, def: 4 }, examine: 'A ring of Fremennik might.', icon: 'ring', color: '#9c7d4b'
+  },
+
+  // Slayer & King Black Dragon rewards
+  slayer_helm: {
+    id: 'slayer_helm', name: 'Slayer helmet', value: 90000, slot: 'head', req: { defence: 10 },
+    bonuses: { def: 30, mag: 3, rng: 3 }, examine: '+15% accuracy and damage against your Slayer task.', icon: 'helm', color: '#2f3a33'
+  },
+  anti_dragon_shield: {
+    id: 'anti_dragon_shield', name: 'Anti-dragon shield', value: 2000, slot: 'shield', dragonfireShield: true,
+    bonuses: { def: 7 }, examine: 'Absorbs most of a dragon\'s breath.', icon: 'shield', color: '#7a4a35'
+  },
+  dragonfire_shield: {
+    id: 'dragonfire_shield', name: 'Dragonfire shield', value: 3400000, slot: 'shield', dragonfireShield: true,
+    req: { defence: 70 }, bonuses: { def: 75, str: 7 }, examine: 'A dragon\'s visage, forged into a shield. Absorbs dragon breath.', icon: 'shield', color: '#5a1f1f'
+  },
+  dragon_med_helm: {
+    id: 'dragon_med_helm', name: 'Dragon med helm', value: 100000, slot: 'head', req: { defence: 60 },
+    bonuses: { def: 38 }, examine: 'Makes the wearer pretty intimidating.', icon: 'helm', color: '#c42b2b'
+  },
+  dragon_platelegs: {
+    id: 'dragon_platelegs', name: 'Dragon platelegs', value: 270000, slot: 'legs', req: { defence: 60 },
+    bonuses: { def: 68, mag: -15 }, examine: 'These look pretty heavy.', icon: 'legs', color: '#c42b2b'
   },
 
   // === BARROWS UNIQUE EQUIPMENT (Authentic 24-piece Collection Log highlights!) ===
@@ -252,7 +287,7 @@ export const ITEMS = {
 
   // Karil's Set
   karils_crossbow: {
-    id: 'karils_crossbow', name: 'Karil\'s crossbow', value: 420000, slot: 'weapon', weaponType: 'ranged', speed: 3, twoHanded: true, barrowsSet: 'karil',
+    id: 'karils_crossbow', name: 'Karil\'s crossbow', value: 420000, slot: 'weapon', weaponType: 'ranged', ammoType: 'bolt', speed: 3, twoHanded: true, barrowsSet: 'karil',
     req: { ranged: 70 }, bonuses: { rng: 84, rngStr: 55 }, examine: 'Karil the Tainted\'s rapid-fire repeating crossbow.', icon: 'crossbow', color: '#4d413b'
   },
   karils_coif: {
@@ -323,6 +358,66 @@ export const ITEMS = {
   },
 };
 
+// === MINING & SMITHING ===
+export const ORES = {
+  copper_ore: { name: 'Copper ore', level: 1, xp: 17.5, respawn: 4, value: 8, color: '#b8743c' },
+  tin_ore: { name: 'Tin ore', level: 1, xp: 17.5, respawn: 4, value: 8, color: '#a9adb0' },
+  iron_ore: { name: 'Iron ore', level: 15, xp: 35, respawn: 9, value: 35, color: '#8a4a35' },
+  coal: { name: 'Coal', level: 30, xp: 50, respawn: 25, value: 60, color: '#26262b' },
+  mithril_ore: { name: 'Mithril ore', level: 55, xp: 80, respawn: 50, value: 200, color: '#4a5a9c' },
+  adamantite_ore: { name: 'Adamantite ore', level: 70, xp: 95, respawn: 90, value: 550, color: '#4d7a5c' },
+  runite_ore: { name: 'Runite ore', level: 85, xp: 125, respawn: 180, value: 4000, color: '#4fa8b8' },
+};
+for (const [id, ore] of Object.entries(ORES)) {
+  ITEMS[id] = { id, name: ore.name, value: ore.value, examine: 'Smelt this at a furnace.', icon: 'ore', color: ore.color };
+}
+
+// Each metal: smelting recipe, then the first Smithing level and stats of what the anvil makes from it
+const METALS = [
+  { id: 'bronze', name: 'Bronze', color: '#b3743b', ores: { copper_ore: 1, tin_ore: 1 }, smeltLvl: 1, smeltXp: 6.2, smithLvl: 1, smithXp: 12.5, barValue: 30, wearLvl: 1, scim: [7, 6], def: { full_helm: 4, platelegs: 8, kiteshield: 8, platebody: 15 } },
+  { id: 'iron', name: 'Iron', color: '#7d7670', ores: { iron_ore: 1 }, smeltLvl: 15, smeltXp: 12.5, smithLvl: 15, smithXp: 25, barValue: 100, wearLvl: 1, scim: [10, 9], def: { full_helm: 6, platelegs: 11, kiteshield: 10, platebody: 21 } },
+  { id: 'steel', name: 'Steel', color: '#a8adb3', ores: { iron_ore: 1, coal: 2 }, smeltLvl: 30, smeltXp: 17.5, smithLvl: 30, smithXp: 37.5, barValue: 350, wearLvl: 5, scim: [15, 14], def: { full_helm: 9, platelegs: 17, kiteshield: 15, platebody: 32 } },
+  { id: 'mithril', name: 'Mithril', color: '#5a6bb0', ores: { mithril_ore: 1, coal: 4 }, smeltLvl: 50, smeltXp: 30, smithLvl: 50, smithXp: 50, barValue: 900, wearLvl: 20, scim: [21, 20], def: { full_helm: 13, platelegs: 24, kiteshield: 22, platebody: 46 } },
+  { id: 'adamant', name: 'Adamant', color: '#5a8c6a', ores: { adamantite_ore: 1, coal: 6 }, smeltLvl: 70, smeltXp: 37.5, smithLvl: 70, smithXp: 62.5, barValue: 2400, wearLvl: 30, scim: [29, 28], def: { full_helm: 19, platelegs: 33, kiteshield: 31, platebody: 65 } },
+  { id: 'rune', name: 'Rune', color: '#4fa8b8', ores: { runite_ore: 1, coal: 8 }, smeltLvl: 85, smeltXp: 50, smithLvl: 85, smithXp: 75, barValue: 10000, wearLvl: 40, scim: [45, 44], def: { full_helm: 30, platelegs: 51, kiteshield: 46, platebody: 82 } },
+];
+
+const SMITH_SHAPES = [
+  { id: 'scimitar', name: 'scimitar', slot: 'weapon', icon: 'scimitar', bars: 2, lvl: 5 },
+  { id: 'full_helm', name: 'full helm', slot: 'head', icon: 'helm', bars: 2, lvl: 7 },
+  { id: 'kiteshield', name: 'kiteshield', slot: 'shield', icon: 'shield', bars: 3, lvl: 12 },
+  { id: 'platelegs', name: 'platelegs', slot: 'legs', icon: 'legs', bars: 3, lvl: 14 },
+  { id: 'platebody', name: 'platebody', slot: 'body', icon: 'body', bars: 5, lvl: 18 },
+];
+
+export const SMELTING = [];
+export const SMITHING = [];
+
+for (const m of METALS) {
+  const barId = `${m.id}_bar`;
+  ITEMS[barId] = { id: barId, name: `${m.name} bar`, value: m.barValue, examine: `A bar of ${m.id}. Work it at an anvil.`, icon: 'bar', color: m.color };
+  SMELTING.push({ item: barId, level: m.smeltLvl, xp: m.smeltXp, materials: m.ores });
+
+  for (const shape of SMITH_SHAPES) {
+    const itemId = `${m.id}_${shape.id}`;
+    // Rune scimitar, legs, body and shield already exist above and keep their own stats
+    if (!ITEMS[itemId]) {
+      const isWeapon = shape.slot === 'weapon';
+      ITEMS[itemId] = {
+        id: itemId, name: `${m.name} ${shape.name}`, value: Math.round(m.barValue * shape.bars * 1.2), slot: shape.slot,
+        ...(isWeapon ? { weaponType: 'melee', speed: 4 } : {}),
+        req: { [isWeapon ? 'attack' : 'defence']: m.wearLvl },
+        bonuses: isWeapon ? { att: m.scim[0], str: m.scim[1] } : { def: m.def[shape.id] },
+        examine: `Forged from ${m.id} bars.`, icon: shape.icon, color: m.color
+      };
+    }
+    SMITHING.push({
+      item: itemId, level: Math.min(99, m.smithLvl + shape.lvl - 1), xp: m.smithXp * shape.bars,
+      materials: { [barId]: shape.bars }
+    });
+  }
+}
+
 export const BARROWS_UNIQUES_BY_BROTHER = {
   dharok: ['dharoks_greataxe', 'dharoks_helm', 'dharoks_platebody', 'dharoks_platelegs'],
   ahrim: ['ahrims_staff', 'ahrims_hood', 'ahrims_robetop', 'ahrims_robeskirt'],
@@ -341,7 +436,7 @@ export const SPELLS = {
   },
   barrows_teleport: {
     id: 'barrows_teleport', name: 'Barrows Teleport', level: 1, type: 'teleport', dest: 'barrows',
-    runes: {}, xp: 25, color: '#8e6bd6', desc: 'Teleports you straight to the Morytania Barrows mounds!'
+    runes: {}, xp: 0, color: '#8e6bd6', desc: 'Teleports you straight to the Morytania Barrows mounds!'
   },
   wind_strike: {
     id: 'wind_strike', name: 'Wind Strike', level: 1, type: 'combat', maxHit: 8, xp: 11.5,
@@ -392,7 +487,7 @@ export const MONSTERS = {
   goblin: {
     id: 'goblin', name: 'Goblin', combatLevel: 5, maxHp: 12, att: 5, str: 4, def: 4, magDef: 0,
     style: 'melee', maxHit: 2, speed: 4, respawnTicks: 15, xpMult: 1,
-    color: '#4f7a38', accent: '#7a5230', size: 0.72,
+    color: '#4f7a38', accent: '#7a5230', size: 1,
     examine: 'An ugly green creature.',
     drops: [
       { item: 'bones', min: 1, max: 1, chance: 1.0 },
@@ -404,7 +499,7 @@ export const MONSTERS = {
   cow: {
     id: 'cow', name: 'Cow', combatLevel: 2, maxHp: 14, att: 2, str: 2, def: 2, magDef: 0,
     style: 'melee', maxHit: 1, speed: 5, respawnTicks: 18, xpMult: 1,
-    color: '#e8e4dc', accent: '#3d332c', size: 0.95, isQuadruped: true,
+    color: '#e8e4dc', accent: '#3d332c', size: 1, isQuadruped: true,
     examine: 'Converts grass to beef.',
     drops: [
       { item: 'bones', min: 1, max: 1, chance: 1.0 },
@@ -414,7 +509,7 @@ export const MONSTERS = {
   dark_wizard: {
     id: 'dark_wizard', name: 'Dark wizard', combatLevel: 20, maxHp: 28, att: 18, str: 14, def: 12, magDef: 25,
     style: 'magic', maxHit: 5, speed: 5, respawnTicks: 22, xpMult: 1.05,
-    color: '#2b2633', accent: '#9c2c2c', size: 0.85,
+    color: '#2b2633', accent: '#9c2c2c', size: 1,
     examine: 'He works with the dark arts.',
     drops: [
       { item: 'bones', min: 1, max: 1, chance: 1.0 },
@@ -430,7 +525,7 @@ export const MONSTERS = {
     id: 'dharok', brotherId: 'dharok', name: 'Dharok the Wretched', combatLevel: 115,
     maxHp: 100, att: 90, str: 95, def: 90, magDef: -20, rngDef: 85,
     style: 'melee', maxHit: 29, speed: 6, isBrother: true,
-    color: '#4c524a', accent: '#82947f', weaponVisual: 'greataxe', size: 1.08,
+    color: '#4c524a', accent: '#82947f', size: 1.05,
     cry: 'You dare disturb my rest!',
     tip: 'Use Protect from Melee! Hits harder at low HP (up to 58!). Weak to Magic.',
     examine: 'A towering spectral warrior wielding a massive greataxe.'
@@ -439,7 +534,7 @@ export const MONSTERS = {
     id: 'ahrim', brotherId: 'ahrim', name: 'Ahrim the Blighted', combatLevel: 98,
     maxHp: 100, att: 95, str: 80, def: 65, magDef: 95, rngDef: 20,
     style: 'magic', maxHit: 22, speed: 5, isBrother: true,
-    color: '#3c313b', accent: '#b8422b', weaponVisual: 'staff', size: 1.02,
+    color: '#3c313b', accent: '#b8422b', size: 1.05,
     cry: 'You dare disturb my rest!',
     tip: 'Use Protect from Magic! Weak to Ranged & Melee.',
     examine: 'A spectral mage crackling with fire magic.'
@@ -448,7 +543,7 @@ export const MONSTERS = {
     id: 'karil', brotherId: 'karil', name: 'Karil the Tainted', combatLevel: 98,
     maxHp: 100, att: 95, str: 85, def: 75, magDef: 45, rngDef: 95,
     style: 'ranged', maxHit: 18, speed: 3, isBrother: true,
-    color: '#4a3d36', accent: '#998270', weaponVisual: 'crossbow', size: 1.02,
+    color: '#4a3d36', accent: '#998270', size: 1.05,
     cry: 'You dare disturb my rest!',
     tip: 'Use Protect from Missiles! Fires rapid crossbow bolts. Weak to Melee.',
     examine: 'A spectral ranger aiming a repeating crossbow.'
@@ -457,7 +552,7 @@ export const MONSTERS = {
     id: 'guthan', brotherId: 'guthan', name: 'Guthan the Infested', combatLevel: 115,
     maxHp: 100, att: 90, str: 90, def: 90, magDef: -20, rngDef: 85,
     style: 'melee', maxHit: 22, speed: 5, isBrother: true,
-    color: '#485947', accent: '#8ab07d', weaponVisual: 'spear', size: 1.06,
+    color: '#485947', accent: '#8ab07d', size: 1.05,
     cry: 'You dare disturb my rest!',
     tip: 'Use Protect from Melee! Heals himself if he lands a hit. Weak to Magic.',
     examine: 'A spectral spearman draped in corrupted plate.'
@@ -466,7 +561,7 @@ export const MONSTERS = {
     id: 'torag', brotherId: 'torag', name: 'Torag the Corrupted', combatLevel: 115,
     maxHp: 100, att: 90, str: 90, def: 95, magDef: -20, rngDef: 88,
     style: 'melee', maxHit: 21, speed: 5, isBrother: true,
-    color: '#444852', accent: '#848da1', weaponVisual: 'hammers', size: 1.06,
+    color: '#444852', accent: '#848da1', size: 1.05,
     cry: 'You dare disturb my rest!',
     tip: 'Use Protect from Melee! Drains Run Energy on hit. Weak to Magic.',
     examine: 'A spectral juggernaut dual-wielding warhammers.'
@@ -475,7 +570,7 @@ export const MONSTERS = {
     id: 'verac', brotherId: 'verac', name: 'Verac the Defiled', combatLevel: 115,
     maxHp: 100, att: 90, str: 90, def: 85, magDef: -20, rngDef: 80,
     style: 'melee', maxHit: 23, speed: 5, isBrother: true,
-    color: '#595248', accent: '#baa579', weaponVisual: 'flail', size: 1.06,
+    color: '#595248', accent: '#baa579', size: 1.05,
     cry: 'You dare disturb my rest!',
     tip: 'Can hit THROUGH Protect from Melee (25% chance)! Keep HP topped up. Weak to Magic.',
     examine: 'A spectral warrior swinging a prayer-piercing flail.'
@@ -485,28 +580,123 @@ export const MONSTERS = {
   crypt_rat: {
     id: 'crypt_rat', name: 'Giant crypt rat', combatLevel: 76, maxHp: 45, att: 45, str: 38, def: 32, magDef: 0,
     style: 'melee', maxHit: 6, speed: 4, respawnTicks: 30, rewardPotential: 14,
-    color: '#6e6257', accent: '#a8907e', size: 0.72, isQuadruped: true,
+    color: '#6e6257', accent: '#a8907e', size: 1, isQuadruped: true,
     examine: 'A bloated rat thriving in the barrows tunnels.',
     drops: [{ item: 'bones', min: 1, max: 1, chance: 1.0 }]
   },
   bloodworm: {
     id: 'bloodworm', name: 'Bloodworm', combatLevel: 52, maxHp: 35, att: 38, str: 32, def: 26, magDef: 0,
     style: 'melee', maxHit: 5, speed: 4, respawnTicks: 30, rewardPotential: 12,
-    color: '#9c2d35', accent: '#d95763', size: 0.65, isQuadruped: true,
+    color: '#9c2d35', accent: '#d95763', size: 1, isQuadruped: true,
     examine: 'A wriggling crimson parasite of the crypts.',
     drops: []
   },
   skeleton: {
     id: 'skeleton', name: 'Skeleton', combatLevel: 77, maxHp: 52, att: 52, str: 46, def: 40, magDef: -5,
     style: 'melee', maxHit: 8, speed: 4, respawnTicks: 30, rewardPotential: 18,
-    color: '#d9d3c5', accent: '#7a756c', size: 0.88,
+    color: '#d9d3c5', accent: '#7a756c', size: 1,
     examine: 'The animated remains of an ancient warrior.',
     drops: [
       { item: 'bones', min: 1, max: 1, chance: 1.0 },
       { item: 'chaos_rune', min: 2, max: 6, chance: 0.35 }
     ]
+  },
+
+  // Lumbridge Dungeon
+  cave_crawler: {
+    id: 'cave_crawler', name: 'Cave crawler', plural: 'cave crawlers', combatLevel: 23, maxHp: 22, att: 18, str: 16, def: 12, magDef: 0,
+    style: 'melee', maxHit: 3, speed: 4, respawnTicks: 20, slayerLevel: 10,
+    color: '#5f7d4a', accent: '#8fb06a', size: 1, isQuadruped: true,
+    examine: 'It has a nasty bite. Requires Slayer 10.',
+    drops: [
+      { item: 'coins', min: 40, max: 160, chance: 0.7 },
+      { item: 'iron_ore', min: 1, max: 1, chance: 0.3 },
+      { item: 'chaos_rune', min: 2, max: 6, chance: 0.3 }
+    ]
+  },
+  hill_giant: {
+    id: 'hill_giant', name: 'Hill Giant', plural: 'Hill Giants', combatLevel: 28, maxHp: 35, att: 22, str: 24, def: 26, magDef: 0,
+    style: 'melee', maxHit: 4, speed: 6, respawnTicks: 25,
+    color: '#8a6d4c', accent: '#5e4630', size: 1.2,
+    examine: 'A very large foe.',
+    drops: [
+      { item: 'big_bones', min: 1, max: 1, chance: 1.0 },
+      { item: 'coins', min: 60, max: 300, chance: 0.75 },
+      { item: 'iron_ore', min: 1, max: 1, chance: 0.2 },
+      { item: 'steel_scimitar', min: 1, max: 1, chance: 0.05 },
+      { item: 'death_rune', min: 2, max: 6, chance: 0.15 }
+    ]
+  },
+  bloodveld: {
+    id: 'bloodveld', name: 'Bloodveld', plural: 'bloodvelds', combatLevel: 76, maxHp: 80, att: 60, str: 45, def: 34, magDef: 0,
+    style: 'melee', maxHit: 6, speed: 4, respawnTicks: 28, slayerLevel: 50,
+    color: '#9c4a4a', accent: '#d98080', size: 1.05, isQuadruped: true,
+    examine: 'The tongue of evil. Requires Slayer 50.',
+    drops: [
+      { item: 'bones', min: 1, max: 1, chance: 1.0 },
+      { item: 'blood_rune', min: 4, max: 12, chance: 0.4 },
+      { item: 'coins', min: 200, max: 900, chance: 0.6 },
+      { item: 'mithril_ore', min: 1, max: 1, chance: 0.12 },
+      { item: 'rune_scimitar', min: 1, max: 1, chance: 0.02, rare: true }
+    ]
+  },
+  lesser_demon: {
+    id: 'lesser_demon', name: 'Lesser demon', plural: 'lesser demons', combatLevel: 82, maxHp: 79, att: 68, str: 67, def: 71, magDef: -10,
+    style: 'melee', maxHit: 8, speed: 4, respawnTicks: 30, aggroRange: 3,
+    color: '#8c2f22', accent: '#c4553a', size: 1.15,
+    examine: 'Lesser, but still pretty big.',
+    drops: [
+      { item: 'fire_rune', min: 20, max: 60, chance: 0.5 },
+      { item: 'death_rune', min: 3, max: 9, chance: 0.35 },
+      { item: 'coins', min: 200, max: 800, chance: 0.6 },
+      { item: 'coal', min: 1, max: 2, chance: 0.3 },
+      { item: 'rune_full_helm', min: 1, max: 1, chance: 0.03, rare: true }
+    ]
+  },
+  king_black_dragon: {
+    id: 'king_black_dragon', name: 'King Black Dragon', plural: 'King Black Dragon', combatLevel: 276, maxHp: 240,
+    att: 150, str: 150, def: 100, magDef: 10, rngDef: 60,
+    style: 'melee', maxHit: 22, speed: 5, respawnTicks: 40, aggroRange: 8, attackRange: 8, radius: 0.8,
+    color: '#25252d', accent: '#5b2a3c', size: 1.35, isDragon: true, isBoss: true, cry: 'ROOOAR!',
+    examine: 'The biggest, meanest dragon around. Bring an anti-dragon shield!',
+    drops: [
+      { item: 'dragon_bones', min: 1, max: 1, chance: 1.0 },
+      { item: 'black_dragonhide', min: 1, max: 2, chance: 1.0 },
+      { item: 'coins', min: 3000, max: 12000, chance: 0.8 },
+      { item: 'blood_rune', min: 20, max: 60, chance: 0.4 },
+      { item: 'rune_arrow', min: 20, max: 60, chance: 0.4 },
+      { item: 'runite_ore', min: 1, max: 1, chance: 0.15 },
+      { item: 'dragon_med_helm', min: 1, max: 1, chance: 0.1, rare: true },
+      { item: 'dragon_platelegs', min: 1, max: 1, chance: 0.07, rare: true },
+      { item: 'dragonfire_shield', min: 1, max: 1, chance: 0.03, rare: true }
+    ]
   }
 };
+
+// === SLAYER ===
+export const SLAYER_TASKS = [
+  { monster: 'cow', min: 8, max: 14, minCombat: 1, maxCombat: 40, where: 'the pasture north-east of the bridge' },
+  { monster: 'goblin', min: 8, max: 15, minCombat: 1, maxCombat: 50, where: 'the fields east of the River Lum' },
+  { monster: 'dark_wizard', min: 8, max: 14, minCombat: 15, maxCombat: 80, where: 'the dark circle south-west of the castle' },
+  { monster: 'cave_crawler', min: 10, max: 18, minCombat: 15, maxCombat: 126, where: 'the first cave of Lumbridge Dungeon' },
+  { monster: 'hill_giant', min: 10, max: 18, minCombat: 25, maxCombat: 126, where: 'the giants\' hall in Lumbridge Dungeon' },
+  { monster: 'skeleton', min: 6, max: 12, minCombat: 60, maxCombat: 126, where: 'the Barrows Catacombs' },
+  { monster: 'bloodveld', min: 10, max: 18, minCombat: 60, maxCombat: 126, where: 'the east cave of Lumbridge Dungeon' },
+  { monster: 'lesser_demon', min: 8, max: 16, minCombat: 60, maxCombat: 126, where: 'the demon hall deep in Lumbridge Dungeon' },
+  { monster: 'king_black_dragon', min: 2, max: 3, minCombat: 85, maxCombat: 126, where: 'the lair beyond the demon hall' },
+];
+
+export const SLAYER_REWARDS = [
+  { id: 'helm', name: 'Slayer helmet', cost: 60, item: 'slayer_helm', count: 1, desc: '+15% accuracy and damage on task' },
+  { id: 'prayer', name: '5 Prayer potions', cost: 20, item: 'prayer_pot_4', count: 5, desc: 'Sent to your bank if your bag is full' },
+  { id: 'runes', name: '150 Blood runes', cost: 15, item: 'blood_rune', count: 150, desc: 'Sell them or save them' },
+  { id: 'skip', name: 'Cancel current task', cost: 10, desc: 'Get a different assignment' },
+];
+
+export function monsterPlural(monsterId) {
+  const m = MONSTERS[monsterId];
+  return m.plural || `${m.name.toLowerCase()}s`;
+}
 
 export const BARROWS_BROTHERS_ORDER = ['dharok', 'ahrim', 'karil', 'guthan', 'torag', 'verac'];
 
@@ -532,6 +722,12 @@ export const SHOP_STOCK = [
   { item: 'abyssal_whip', price: 1850000 },
   { item: 'magic_shortbow', price: 2800 },
   { item: 'rune_axe', price: 12500 },
+  { item: 'bronze_axe', price: 20 },
+  { item: 'fishing_net', price: 10 },
+  { item: 'bronze_pickaxe', price: 20 },
+  { item: 'rune_pickaxe', price: 33000 },
+  { item: 'hammer', price: 10 },
+  { item: 'anti_dragon_shield', price: 2500 },
 ];
 
 export function createAdventurerPreset() {
@@ -548,6 +744,9 @@ export function createAdventurerPreset() {
       woodcutting: xpForLevel(45),
       fishing: xpForLevel(45),
       cooking: xpForLevel(50),
+      mining: xpForLevel(45),
+      smithing: xpForLevel(45),
+      slayer: xpForLevel(50),
     },
     equipment: {
       head: 'helm_of_neitiznot',
@@ -605,6 +804,9 @@ export function createAdventurerPreset() {
       { id: 'rune_arrow', count: 500 },
       { id: 'bolt_rack', count: 250 },
       { id: 'rune_axe', count: 1 },
+      { id: 'rune_pickaxe', count: 1 },
+      { id: 'hammer', count: 1 },
+      { id: 'anti_dragon_shield', count: 1 },
       { id: 'fishing_net', count: 1 },
       { id: 'spade', count: 1 },
     ]
@@ -625,6 +827,9 @@ export function createFreshPreset() {
       woodcutting: xpForLevel(1),
       fishing: xpForLevel(1),
       cooking: xpForLevel(1),
+      mining: xpForLevel(1),
+      smithing: xpForLevel(1),
+      slayer: xpForLevel(1),
     },
     equipment: {
       head: null, cape: null, neck: null, ammo: null, ammoCount: 0,
@@ -633,6 +838,8 @@ export function createFreshPreset() {
     },
     inventory: [
       { id: 'bronze_axe', count: 1 },
+      { id: 'bronze_pickaxe', count: 1 },
+      { id: 'hammer', count: 1 },
       { id: 'fishing_net', count: 1 },
       { id: 'spade', count: 1 },
       { id: 'shrimps', count: 1 },

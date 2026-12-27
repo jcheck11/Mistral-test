@@ -1,7 +1,42 @@
 // Old School RuneScape Clone — 2.5D Rotatable Canvas Renderer & Minimap
 
 import { TILE } from './world.js';
-import { ITEMS, PRAYERS } from './data.js';
+import { ITEMS, ORES, PRAYERS } from './data.js';
+import { Mesh, drawMesh } from './mesh.js';
+import { buildNpc, humanoid, playerLook } from './characters.js';
+import { buildFence, buildScenery, isAnimated } from './scenery.js';
+import { itemCanvas } from './icons.js';
+
+const CHARACTER_SCALE = 1.15; // characters stand a little larger than the tile grid, as in the real game
+const PLAYER_HEIGHT = 1.25; // tiles, before scaling
+const SOUTH = Math.PI / 2; // facing that shows an object's front to the default camera
+
+// Floating name tags: text and colour
+const OBJECT_TAGS = {
+  bank: ['Bank', '#ffd94a'],
+  altar: ['Altar', '#7ce8ff'],
+  range: ['Range', '#ffa64d'],
+  shop: ['Shop', '#ffd94a'],
+  furnace: ['Furnace', '#ffa64d'],
+  anvil: ['Anvil', '#d0d6de'],
+  lair_gate: ["Dragon's Lair", '#ff8a5c'],
+  slayer_master: ['Vannaka (Slayer)', '#ffe047'],
+  guide: ['Strange Old Man', '#ffe047'],
+  sarcophagus: ['Sarcophagus', '#7ef5b8'],
+  stairs_up: ['Stairs Up', '#a8d8ff'],
+  rope_up: ['Escape Rope', '#a8d8ff'],
+};
+
+// What the player holds and does for each skill. `seconds` is one swing.
+const SKILL_ACTIONS = {
+  woodcutting: { type: 'slash', tools: ['rune_axe', 'bronze_axe'], seconds: 0.9 },
+  mining: { type: 'slash', tools: ['rune_pickaxe', 'bronze_pickaxe'], seconds: 0.9 },
+  smithing: { type: 'slash', tools: ['hammer'], seconds: 0.7, station: 'anvil' },
+  smelting: { type: 'dig', tools: [], seconds: 1.4, station: 'furnace' },
+  cooking: { type: 'dig', tools: [], seconds: 1.4, station: 'range' },
+  fishing: { type: 'dig', tools: ['fishing_net'], seconds: 1.8 },
+};
+const ATTACK_SECONDS = 0.6;
 
 export class GameRenderer {
   constructor(canvas, minimapCanvas, engine) {
@@ -10,9 +45,10 @@ export class GameRenderer {
     this.miniCanvas = minimapCanvas;
     this.mctx = minimapCanvas.getContext('2d');
     this.engine = engine;
+    this.hudTopRight = document.querySelector('.hud-top-right');
 
     this.cameraAngle = 0.52; // classic slight diagonal OSRS angle
-    this.cameraZoom = 1.05;
+    this.cameraZoom = 1.35;
     this.tileSize = 44;
     this.pitch = 0.62; // vertical foreshortening for 2.5D look
 
@@ -22,6 +58,10 @@ export class GameRenderer {
 
     // Hitboxes populated each frame for exact hover/click picking
     this.entityHitboxes = [];
+
+    this.motions = new WeakMap(); // smoothed facing, stride and attack timing per character
+    this.sprites = new Map(); // models that do not move, pre-drawn for the current camera
+    this.heights = new Map(); // model heights in tiles, for tags, bars and hitboxes
   }
 
   resize() {
@@ -91,7 +131,12 @@ export class GameRenderer {
 
   render(dt) {
     this.time += dt;
+    this.dt = dt;
     this.resize();
+    // While the camera turns or zooms, models are drawn directly instead of being pre-drawn every frame
+    this.cameraMoving = this.cameraAngle !== this.lastAngle || this.cameraZoom !== this.lastZoom;
+    this.lastAngle = this.cameraAngle;
+    this.lastZoom = this.cameraZoom;
 
     const eng = this.engine;
     const map = eng.map;
@@ -100,6 +145,7 @@ export class GameRenderer {
     // Snap camera immediately on map changes, smoothly track otherwise
     if (this.lastMapId !== eng.currentMapId) {
       this.lastMapId = eng.currentMapId;
+      this.sprites.clear();
       this.camX = pPos.x;
       this.camY = pPos.y;
     } else {
@@ -117,6 +163,7 @@ export class GameRenderer {
       swamp: '#1a211c',
       crypt: '#0b0c0e',
       catacombs: '#08090c',
+      cavern: '#0d0a09',
     };
     ctx.fillStyle = bgColors[map.ambient] || '#121417';
     ctx.fillRect(0, 0, this.viewW, this.viewH);
@@ -325,8 +372,9 @@ export class GameRenderer {
       ctx.restore();
     }
 
-    // 8. Floating XP Drops (top-right side of game viewport)
+    // 8. Floating XP Drops, just left of the orbs and minimap so they are not hidden under them
     let xpBaseY = 92;
+    const xpRight = eng.xpDrops.length > 0 ? this.hudTopRight.getBoundingClientRect().left - 14 : 0;
     for (const xd of eng.xpDrops) {
       const y = xpBaseY - (1 - xd.life) * 58;
       ctx.save();
@@ -334,7 +382,7 @@ export class GameRenderer {
       ctx.font = 'bold 13px "Trebuchet MS", sans-serif';
       ctx.textAlign = 'right';
       const label = `+${xd.amount} ${xd.skill.charAt(0).toUpperCase() + xd.skill.slice(1)} XP`;
-      const x = this.viewW - 22;
+      const x = xpRight;
       ctx.fillStyle = '#000';
       ctx.fillText(label, x + 1, y + 1);
       ctx.fillStyle = '#ffe566';
@@ -462,543 +510,405 @@ export class GameRenderer {
 
   drawWallBlock(ctx, x, y, tile, ambient) {
     const isFence = tile === TILE.FENCE;
+    if (isFence && ambient !== 'swamp') {
+      const { tiles } = this.engine.map;
+      const links = [[1, 0], [-1, 0], [0, 1], [0, -1]].map(([dx, dy]) => tiles[y + dy]?.[x + dx] === TILE.FENCE);
+      this.drawStill(ctx, `fence_${x}_${y}`, '', this.worldToScreen(x, y), 0, (m) => buildFence(m, links));
+      return;
+    }
     const h = isFence ? 0.38 : (tile === TILE.CRYPT_WALL ? 1.15 : 1.05);
     const bot = this.getTileCorners(x, y, 0);
     const top = this.getTileCorners(x, y, h);
 
     const topCol = isFence
-      ? (ambient === 'swamp' ? '#636863' : '#8c6239')
+      ? '#636863'
       : (tile === TILE.CRYPT_WALL ? '#3a3d3c' : '#85827c');
     const side1Col = isFence
-      ? (ambient === 'swamp' ? '#464a46' : '#694624')
+      ? '#464a46'
       : (tile === TILE.CRYPT_WALL ? '#262928' : '#63605b');
     const side2Col = isFence
-      ? (ambient === 'swamp' ? '#363a36' : '#523418')
+      ? '#363a36'
       : (tile === TILE.CRYPT_WALL ? '#1d201f' : '#4f4c48');
 
     // Draw visible side faces (any face pointing downward on screen)
+    const { tiles } = this.engine.map;
     for (let i = 0; i < 4; i++) {
       const j = (i + 1) % 4;
+      const [dx, dy] = [[0, -1], [1, 0], [0, 1], [-1, 0]][i];
+      if (tiles[y + dy]?.[x + dx] === tile) continue; // covered by the next block
       // Edge cross-product check for front-facing sides
       const cross = (bot[j].x - bot[i].x) * (top[i].y - bot[i].y) - (bot[j].y - bot[i].y) * (top[i].x - bot[i].x);
       if (cross > 0) {
         this.drawPoly(ctx, [bot[i], bot[j], top[j], top[i]], i % 2 === 0 ? side1Col : side2Col, 'rgba(0,0,0,0.35)', 0.8);
+        this.drawMasonry(ctx, bot[i], bot[j], top[i], top[j], isFence ? 2 : 4);
       }
     }
     this.drawPoly(ctx, top, topCol, 'rgba(0,0,0,0.4)', 0.8);
   }
 
-  drawObject(ctx, obj, sc) {
-    const z = this.cameraZoom;
-    const registerHit = (w, h) => {
-      this.entityHitboxes.push({
-        kind: 'object',
-        obj,
-        x: sc.x,
-        y: sc.y,
-        w: w * z,
-        h: h * z,
-        label: `${obj.action} ${obj.name}`
-      });
-    };
-
-    switch (obj.type) {
-      case 'tree':
-      case 'oak_tree': {
-        const chopped = obj.respawnTick > this.engine.tickCount;
-        // Trunk / Stump
-        ctx.fillStyle = '#5c3c22';
-        ctx.fillRect(sc.x - 6 * z, sc.y - (chopped ? 10 : 34) * z, 12 * z, (chopped ? 12 : 34) * z);
-        if (!chopped) {
-          const isOak = obj.type === 'oak_tree';
-          const r = (isOak ? 26 : 21) * z;
-          ctx.fillStyle = isOak ? '#2a5c22' : '#347028';
-          ctx.beginPath();
-          ctx.arc(sc.x, sc.y - 42 * z, r, 0, Math.PI * 2);
-          ctx.fill();
-          ctx.fillStyle = isOak ? '#3c7a2e' : '#4a8c38';
-          ctx.beginPath();
-          ctx.arc(sc.x - 5 * z, sc.y - 47 * z, r * 0.72, 0, Math.PI * 2);
-          ctx.fill();
-        }
-        registerHit(36, chopped ? 16 : 64);
-        break;
+  // Mortar lines for one wall face, given its bottom and top corners
+  drawMasonry(ctx, botA, botB, topA, topB, courses) {
+    const at = (u, v) => [
+      botA.x + (botB.x - botA.x) * u + (topA.x - botA.x) * v,
+      botA.y + (botB.y - botA.y) * u + (topA.y - botA.y) * v,
+    ];
+    ctx.beginPath();
+    for (let row = 0; row < courses; row++) {
+      if (row > 0) {
+        ctx.moveTo(...at(0, row / courses));
+        ctx.lineTo(...at(1, row / courses));
       }
-
-      case 'dead_tree': {
-        ctx.strokeStyle = '#3b332c';
-        ctx.lineWidth = 4 * z;
-        ctx.beginPath();
-        ctx.moveTo(sc.x, sc.y);
-        ctx.lineTo(sc.x - 2 * z, sc.y - 34 * z);
-        ctx.moveTo(sc.x - 2 * z, sc.y - 22 * z);
-        ctx.lineTo(sc.x - 16 * z, sc.y - 36 * z);
-        ctx.moveTo(sc.x - 2 * z, sc.y - 26 * z);
-        ctx.lineTo(sc.x + 14 * z, sc.y - 40 * z);
-        ctx.stroke();
-        registerHit(26, 44);
-        break;
-      }
-
-      case 'bank': {
-        // Ornate OSRS Bank Chest
-        ctx.fillStyle = '#6b4222';
-        ctx.fillRect(sc.x - 16 * z, sc.y - 22 * z, 32 * z, 22 * z);
-        ctx.strokeStyle = '#d4af37';
-        ctx.lineWidth = 2.5 * z;
-        ctx.strokeRect(sc.x - 16 * z, sc.y - 22 * z, 32 * z, 22 * z);
-        ctx.fillStyle = '#ffd84a';
-        ctx.fillRect(sc.x - 3 * z, sc.y - 14 * z, 6 * z, 7 * z);
-        this.drawFloatingTag(ctx, sc.x, sc.y - 30 * z, 'Bank', '#ffd94a');
-        registerHit(38, 34);
-        break;
-      }
-
-      case 'altar': {
-        ctx.fillStyle = '#cfcac0';
-        ctx.fillRect(sc.x - 18 * z, sc.y - 24 * z, 36 * z, 24 * z);
-        ctx.fillStyle = '#999286';
-        ctx.fillRect(sc.x - 15 * z, sc.y - 16 * z, 30 * z, 16 * z);
-        // Golden glowing star symbol
-        ctx.fillStyle = '#ffdf4d';
-        ctx.beginPath();
-        ctx.arc(sc.x, sc.y - 24 * z, 7 * z, 0, Math.PI * 2);
-        ctx.fill();
-        this.drawFloatingTag(ctx, sc.x, sc.y - 34 * z, 'Altar', '#7ce8ff');
-        registerHit(40, 36);
-        break;
-      }
-
-      case 'range': {
-        ctx.fillStyle = '#474340';
-        ctx.fillRect(sc.x - 16 * z, sc.y - 22 * z, 32 * z, 22 * z);
-        const flicker = Math.sin(this.time * 12) * 2;
-        ctx.fillStyle = '#ff6a1a';
-        ctx.fillRect(sc.x - 10 * z, sc.y - 12 * z, 20 * z, (8 + flicker * 0.4) * z);
-        ctx.fillStyle = '#ffe047';
-        ctx.fillRect(sc.x - 6 * z, sc.y - 10 * z, 12 * z, 5 * z);
-        this.drawFloatingTag(ctx, sc.x, sc.y - 30 * z, 'Range', '#ffa64d');
-        registerHit(36, 30);
-        break;
-      }
-
-      case 'shop': {
-        // Wooden stall with striped canopy
-        ctx.fillStyle = '#6e4928';
-        ctx.fillRect(sc.x - 17 * z, sc.y - 18 * z, 34 * z, 18 * z);
-        ctx.fillStyle = '#b52b2b';
-        ctx.fillRect(sc.x - 19 * z, sc.y - 36 * z, 38 * z, 12 * z);
-        ctx.fillStyle = '#f0e6cc';
-        ctx.fillRect(sc.x - 10 * z, sc.y - 36 * z, 8 * z, 12 * z);
-        ctx.fillRect(sc.x + 6 * z, sc.y - 36 * z, 8 * z, 12 * z);
-        this.drawFloatingTag(ctx, sc.x, sc.y - 44 * z, 'Shop', '#ffd94a');
-        registerHit(40, 44);
-        break;
-      }
-
-      case 'fountain': {
-        ctx.fillStyle = '#9e9b94';
-        ctx.beginPath();
-        ctx.ellipse(sc.x, sc.y - 4 * z, 22 * z, 13 * z, 0, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.fillStyle = '#4ba3d9';
-        ctx.beginPath();
-        ctx.ellipse(sc.x, sc.y - 6 * z, 16 * z, 9 * z, 0, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.fillStyle = '#b8e8ff';
-        const jet = Math.sin(this.time * 6) * 3;
-        ctx.beginPath();
-        ctx.arc(sc.x, sc.y - (16 + jet) * z, 4 * z, 0, Math.PI * 2);
-        ctx.fill();
-        registerHit(44, 24);
-        break;
-      }
-
-      case 'portal': {
-        const pulse = 1 + Math.sin(this.time * 4) * 0.08;
-        const isBarrows = obj.dest === 'barrows';
-        const col1 = isBarrows ? '#a24dff' : '#4da6ff';
-        const col2 = isBarrows ? '#34d98c' : '#c7ecff';
-        ctx.save();
-        ctx.translate(sc.x, sc.y - 24 * z);
-        ctx.scale(pulse, pulse);
-        const grad = ctx.createRadialGradient(0, 0, 2, 0, 0, 22 * z);
-        grad.addColorStop(0, '#ffffff');
-        grad.addColorStop(0.45, col2);
-        grad.addColorStop(0.85, col1);
-        grad.addColorStop(1, 'rgba(0,0,0,0)');
-        ctx.fillStyle = grad;
-        ctx.beginPath();
-        ctx.ellipse(0, 0, 18 * z, 26 * z, 0, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.restore();
-        this.drawFloatingTag(ctx, sc.x, sc.y - 54 * z, isBarrows ? 'Barrows Portal' : 'Lumbridge Portal', isBarrows ? '#d8a6ff' : '#8cd4ff');
-        registerHit(38, 52);
-        break;
-      }
-
-      case 'fishing_spot': {
-        const r = (9 + Math.sin(this.time * 4 + obj.x) * 3) * z;
-        ctx.strokeStyle = 'rgba(200, 240, 255, 0.8)';
-        ctx.lineWidth = 1.8;
-        ctx.beginPath();
-        ctx.ellipse(sc.x, sc.y, r, r * 0.55, 0, 0, Math.PI * 2);
-        ctx.stroke();
-        this.drawFloatingTag(ctx, sc.x, sc.y - 16 * z, obj.fishType === 'trout' ? 'Trout' : 'Shrimp', '#8ad6ff');
-        registerHit(30, 22);
-        break;
-      }
-
-      case 'mound': {
-        // Raised burial mound top with stone headstone & brother status badge!
-        const killed = this.engine.barrows.killed[obj.brother];
-        ctx.fillStyle = '#4a3d2e';
-        ctx.beginPath();
-        ctx.ellipse(sc.x, sc.y - 4 * z, 28 * z, 16 * z, 0, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.strokeStyle = killed ? '#4cd964' : '#8a7a62';
-        ctx.lineWidth = 2;
-        ctx.stroke();
-        // Gravestone marker
-        ctx.fillStyle = '#6c706b';
-        ctx.fillRect(sc.x - 7 * z, sc.y - 24 * z, 14 * z, 18 * z);
-        const label = obj.name.replace("'s Mound", '') + (killed ? ' ✓' : '');
-        this.drawFloatingTag(ctx, sc.x, sc.y - 32 * z, label, killed ? '#6eff8a' : '#ffe27a');
-        registerHit(56, 36);
-        break;
-      }
-
-      case 'guide': {
-        // Strange Old Man NPC with shovel!
-        ctx.fillStyle = '#4c3e2e';
-        ctx.fillRect(sc.x - 7 * z, sc.y - 24 * z, 14 * z, 22 * z);
-        ctx.fillStyle = '#d9b596';
-        ctx.beginPath();
-        ctx.arc(sc.x, sc.y - 30 * z, 6.5 * z, 0, Math.PI * 2);
-        ctx.fill();
-        // Beard
-        ctx.fillStyle = '#e0e0e0';
-        ctx.fillRect(sc.x - 4 * z, sc.y - 28 * z, 8 * z, 5 * z);
-        this.drawFloatingTag(ctx, sc.x, sc.y - 42 * z, 'Strange Old Man', '#ffe047');
-        registerHit(24, 40);
-        break;
-      }
-
-      case 'sarcophagus': {
-        const scTop = this.worldToScreen(obj.x, obj.y, 0.45);
-        ctx.fillStyle = '#5d615c';
-        ctx.fillRect(sc.x - 22 * z, sc.y - 26 * z, 44 * z, 26 * z);
-        ctx.fillStyle = '#7c827a';
-        ctx.fillRect(sc.x - 19 * z, sc.y - 30 * z, 38 * z, 10 * z);
-        ctx.strokeStyle = '#38d989';
-        ctx.lineWidth = 1.5;
-        ctx.strokeRect(sc.x - 14 * z, sc.y - 28 * z, 28 * z, 6 * z);
-        this.drawFloatingTag(ctx, scTop.x, scTop.y - 22 * z, 'Sarcophagus', '#7ef5b8');
-        registerHit(48, 36);
-        break;
-      }
-
-      case 'stairs_up':
-      case 'rope_up': {
-        ctx.fillStyle = '#736c62';
-        for (let i = 0; i < 4; i++) {
-          ctx.fillRect(sc.x - 14 * z, sc.y - (4 + i * 6) * z, 28 * z, 5 * z);
-        }
-        this.drawFloatingTag(ctx, sc.x, sc.y - 32 * z, obj.type === 'rope_up' ? 'Escape Rope' : 'Stairs Up', '#a8d8ff');
-        registerHit(34, 34);
-        break;
-      }
-
-      case 'brazier': {
-        ctx.fillStyle = '#383838';
-        ctx.fillRect(sc.x - 7 * z, sc.y - 18 * z, 14 * z, 18 * z);
-        const f = Math.sin(this.time * 10 + obj.x) * 2.5;
-        const grad = ctx.createRadialGradient(sc.x, sc.y - 22 * z, 1, sc.x, sc.y - 22 * z, 24 * z);
-        grad.addColorStop(0, 'rgba(130, 255, 175, 0.95)');
-        grad.addColorStop(0.4, 'rgba(45, 200, 110, 0.4)');
-        grad.addColorStop(1, 'rgba(0,0,0,0)');
-        ctx.fillStyle = grad;
-        ctx.beginPath();
-        ctx.arc(sc.x, sc.y - (22 + f * 0.4) * z, 24 * z, 0, Math.PI * 2);
-        ctx.fill();
-        break;
-      }
-
-      case 'crypt_door': {
-        ctx.fillStyle = '#474c48';
-        ctx.fillRect(sc.x - 12 * z, sc.y - 28 * z, 24 * z, 28 * z);
-        ctx.strokeStyle = '#7b8a7d';
-        ctx.lineWidth = 2;
-        ctx.strokeRect(sc.x - 12 * z, sc.y - 28 * z, 24 * z, 28 * z);
-        registerHit(28, 32);
-        break;
-      }
-
-      case 'barrows_chest': {
-        // Golden glowing Barrows Reward Chest!
-        const looted = this.engine.barrows.chestLootedThisRun;
-        if (!looted) {
-          const glow = ctx.createRadialGradient(sc.x, sc.y - 16 * z, 4, sc.x, sc.y - 16 * z, 40 * z);
-          glow.addColorStop(0, 'rgba(255, 224, 92, 0.55)');
-          glow.addColorStop(1, 'rgba(255, 200, 50, 0)');
-          ctx.fillStyle = glow;
-          ctx.beginPath();
-          ctx.arc(sc.x, sc.y - 16 * z, 40 * z, 0, Math.PI * 2);
-          ctx.fill();
-        }
-        ctx.fillStyle = '#5c4129';
-        ctx.fillRect(sc.x - 20 * z, sc.y - 26 * z, 40 * z, 26 * z);
-        ctx.strokeStyle = looted ? '#777' : '#ffd84d';
-        ctx.lineWidth = 3 * z;
-        ctx.strokeRect(sc.x - 20 * z, sc.y - 26 * z, 40 * z, 26 * z);
-        ctx.fillStyle = looted ? '#555' : '#ffea75';
-        ctx.fillRect(sc.x - 4 * z, sc.y - 17 * z, 8 * z, 9 * z);
-        this.drawFloatingTag(ctx, sc.x, sc.y - 36 * z, looted ? 'Chest (Looted)' : 'Barrows Chest', '#ffe152');
-        registerHit(46, 36);
-        break;
+      for (const u of row % 2 ? [0.25, 0.75] : [0.5]) {
+        ctx.moveTo(...at(u, row / courses));
+        ctx.lineTo(...at(u, (row + 1) / courses));
       }
     }
+    ctx.strokeStyle = 'rgba(0,0,0,0.28)';
+    ctx.lineWidth = 1;
+    ctx.stroke();
+  }
+
+  // === MODELS ===
+  modelScale() {
+    return this.tileSize * this.cameraZoom;
+  }
+
+  // First height seen for a model, so that tags and bars do not bob with its animation
+  modelHeight(key, mesh) {
+    if (!this.heights.has(key)) {
+      let top = 0;
+      for (const f of mesh.faces) for (const p of f.p) top = Math.max(top, p[2]);
+      this.heights.set(key, top);
+    }
+    return this.heights.get(key);
+  }
+
+  // Draws a model that only changes with `state`. It is drawn once per camera view and then copied.
+  // Returns its height in tiles.
+  drawStill(ctx, id, state, sc, facing, build) {
+    let sprite = this.sprites.get(id);
+    if (!sprite || sprite.state !== state) {
+      const mesh = new Mesh();
+      build(mesh);
+      sprite = { state, mesh, canvas: null };
+      this.sprites.set(id, sprite);
+    }
+    const scale = this.modelScale();
+    const angle = this.cameraAngle + facing;
+    const height = this.modelHeight(`${id}|${state}`, sprite.mesh);
+    if (this.cameraMoving) {
+      sprite.canvas = null;
+      drawMesh(ctx, sprite.mesh, sc, scale, this.pitch, angle);
+      return height;
+    }
+    if (!sprite.canvas || sprite.dpr !== this.dpr) {
+      const canvas = document.createElement('canvas');
+      sprite.halfW = Math.ceil(scale * 1.1);
+      sprite.up = Math.ceil(scale * (height + 0.7));
+      canvas.width = sprite.halfW * 2 * this.dpr;
+      canvas.height = (sprite.up + Math.ceil(scale * 0.7)) * this.dpr;
+      const c = canvas.getContext('2d');
+      c.scale(this.dpr, this.dpr);
+      drawMesh(c, sprite.mesh, { x: sprite.halfW, y: sprite.up }, scale, this.pitch, angle);
+      sprite.canvas = canvas;
+      sprite.dpr = this.dpr;
+    }
+    const snap = (v) => Math.round(v * this.dpr) / this.dpr;
+    ctx.drawImage(sprite.canvas, snap(sc.x - sprite.halfW), snap(sc.y - sprite.up), sprite.canvas.width / this.dpr, sprite.canvas.height / this.dpr);
+    return height;
+  }
+
+  drawShadow(ctx, sc, radius) {
+    const r = radius * this.modelScale();
+    ctx.fillStyle = 'rgba(0,0,0,0.32)';
+    ctx.beginPath();
+    ctx.ellipse(sc.x, sc.y, r, r * this.pitch, 0, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  drawGlow(ctx, x, y, radius, color) {
+    const grad = ctx.createRadialGradient(x, y, radius * 0.1, x, y, radius);
+    grad.addColorStop(0, color);
+    grad.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = grad;
+    ctx.beginPath();
+    ctx.arc(x, y, radius, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  // Works out how a character is turned, where it is in its stride and how far through an attack
+  trackMotion(entity, facing) {
+    const pos = this.getInterpPos(entity);
+    let mo = this.motions.get(entity);
+    if (!mo) {
+      mo = { facing, phase: 0, x: pos.x, y: pos.y, anim: null, animStart: 0 };
+      this.motions.set(entity, mo);
+    }
+    const dx = entity.x - entity.prevX;
+    const dy = entity.y - entity.prevY;
+    const moving = dx !== 0 || dy !== 0;
+    const run = Math.max(Math.abs(dx), Math.abs(dy)) > 1;
+
+    const target = moving ? Math.atan2(dy, dx) : facing;
+    const diff = Math.atan2(Math.sin(target - mo.facing), Math.cos(target - mo.facing));
+    mo.facing += diff * Math.min(1, this.dt * 14);
+
+    const step = Math.hypot(pos.x - mo.x, pos.y - mo.y);
+    if (moving && step < 1) mo.phase += (step * Math.PI * 2) / (run ? 2.1 : 1.2);
+    mo.x = pos.x;
+    mo.y = pos.y;
+
+    if (entity.anim && entity.anim !== mo.anim) mo.animStart = this.time;
+    mo.anim = entity.anim || mo.anim;
+    const p = (this.time - mo.animStart) / ATTACK_SECONDS;
+    const act = mo.anim && p < 1 ? { type: mo.anim.type, p } : null;
+    return { facing: mo.facing, walk: moving ? mo.phase : null, run, act, time: this.time };
+  }
+
+  objectState(obj) {
+    const spent = obj.respawnTick > this.engine.tickCount;
+    return {
+      chopped: spent,
+      mined: spent,
+      killed: obj.type === 'mound' && this.engine.barrows.killed[obj.brother],
+      looted: obj.type === 'barrows_chest' && this.engine.barrows.chestLootedThisRun,
+    };
+  }
+
+  objectFacing(obj) {
+    if (obj.type === 'crypt_door' && obj.axis === 'x') return 0;
+    if (obj.type === 'guide' || obj.type === 'slayer_master') {
+      const { x, y } = this.engine.player;
+      if (Math.hypot(x - obj.x, y - obj.y) < 5) return Math.atan2(y - obj.y, x - obj.x);
+    }
+    return SOUTH;
+  }
+
+  objectTag(obj, state) {
+    switch (obj.type) {
+      case 'portal':
+        return obj.dest === 'barrows' ? ['Barrows Portal', '#d8a6ff'] : ['Lumbridge Portal', '#8cd4ff'];
+      case 'fishing_spot':
+        return [obj.fishType === 'trout' ? 'Trout' : 'Shrimp', '#8ad6ff'];
+      case 'mound':
+        return [obj.name.replace("'s Mound", '') + (state.killed ? ' ✓' : ''), state.killed ? '#6eff8a' : '#ffe27a'];
+      case 'ladder':
+        return [obj.label, '#a8d8ff'];
+      case 'barrows_chest':
+        return [state.looted ? 'Chest (Looted)' : 'Barrows Chest', '#ffe152'];
+      default:
+        return OBJECT_TAGS[obj.type];
+    }
+  }
+
+  drawObject(ctx, obj, sc) {
+    const scale = this.modelScale();
+    const state = this.objectState(obj);
+    const facing = this.objectFacing(obj);
+
+    if (obj.type === 'fishing_spot') {
+      ctx.strokeStyle = 'rgba(200, 240, 255, 0.75)';
+      ctx.lineWidth = 1.6;
+      for (const offset of [0, 0.5]) {
+        const t = (this.time * 0.6 + obj.x * 0.3 + offset) % 1;
+        ctx.globalAlpha = 1 - t;
+        ctx.beginPath();
+        ctx.ellipse(sc.x, sc.y, scale * (0.1 + t * 0.32), scale * (0.1 + t * 0.32) * this.pitch, 0, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+      ctx.globalAlpha = 1;
+    } else if (obj.type !== 'mound' && obj.type !== 'crypt_door') {
+      const wide = obj.type.includes('tree') && !state.chopped ? 0.5 : 0.42;
+      this.drawShadow(ctx, sc, obj.type === 'guide' || obj.type === 'slayer_master' ? 0.27 : wide);
+    }
+    if (obj.type === 'brazier') this.drawGlow(ctx, sc.x, sc.y - scale * 0.65, scale * (0.85 + Math.sin(this.time * 9 + obj.x) * 0.05), 'rgba(70, 230, 140, 0.5)');
+    if (obj.type === 'furnace' || obj.type === 'range') this.drawGlow(ctx, sc.x, sc.y - scale * 0.1, scale * 0.95, 'rgba(255, 130, 40, 0.28)');
+    if (obj.type === 'portal') this.drawGlow(ctx, sc.x, sc.y - scale * 0.55, scale * 1.05, obj.dest === 'barrows' ? 'rgba(160, 90, 255, 0.4)' : 'rgba(90, 170, 255, 0.4)');
+    if (obj.type === 'barrows_chest' && !state.looted) this.drawGlow(ctx, sc.x, sc.y - scale * 0.35, scale * 1.2, 'rgba(255, 215, 80, 0.5)');
+
+    let height;
+    if (isAnimated(obj.type)) {
+      const mesh = new Mesh();
+      buildScenery(mesh, obj, { ...state, time: this.time });
+      drawMesh(ctx, mesh, sc, scale, this.pitch, this.cameraAngle + facing);
+      height = obj.type === 'fishing_spot' ? 0.4 : this.modelHeight(obj.type, mesh);
+    } else {
+      const key = Object.keys(state).filter(k => state[k]).join();
+      height = this.drawStill(ctx, obj.id, key, sc, facing, (m) => buildScenery(m, obj, state));
+    }
+
+    const tag = this.objectTag(obj, state);
+    if (tag) this.drawFloatingTag(ctx, sc.x, sc.y - height * scale - 10, tag[0], tag[1]);
+
+    if (obj.type === 'brazier') return;
+    const wide = ['shop', 'mound', 'fountain', 'sarcophagus', 'barrows_chest', 'lair_gate', 'altar'].includes(obj.type);
+    this.entityHitboxes.push({
+      kind: 'object',
+      obj,
+      x: sc.x,
+      y: sc.y,
+      w: scale * (wide ? 1.1 : 0.8),
+      h: Math.max(scale * 0.4, height * scale),
+      label: `${obj.action} ${obj.name}`
+    });
   }
 
   drawGroundItem(ctx, gi, sc) {
     const def = ITEMS[gi.itemId];
-    const z = this.cameraZoom;
-    ctx.fillStyle = def?.color || '#ffd94a';
-    ctx.beginPath();
-    ctx.ellipse(sc.x, sc.y, 7 * z, 4.5 * z, 0, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.strokeStyle = '#111';
-    ctx.lineWidth = 1.2;
-    ctx.stroke();
+    const size = this.modelScale() * 0.56;
+    this.drawShadow(ctx, sc, 0.2);
+    const icon = itemCanvas(gi.itemId);
+    if (icon) ctx.drawImage(icon, sc.x - size / 2, sc.y - size * 0.72, size, size);
 
     this.entityHitboxes.push({
       kind: 'ground_item',
       gi,
       x: sc.x,
       y: sc.y + 2,
-      w: 22 * z,
-      h: 18 * z,
+      w: size,
+      h: size * 0.85,
       label: `Take ${def?.name || gi.itemId}${gi.count > 1 ? ` (${gi.count})` : ''}`
     });
   }
 
   drawNpc(ctx, npc, sc) {
     const def = npc.def;
-    const z = this.cameraZoom * (def.size || 1);
-    const swing = npc.anim ? Math.sin(npc.anim.timer * 18) * 7 * z : 0;
+    const scale = this.modelScale() * CHARACTER_SCALE * (def.size || 1);
+    const motion = this.trackMotion(npc, npc.facing);
+    if (motion.act && def.style !== 'melee') motion.act.type = def.style;
 
-    ctx.save();
-    // Spectral translucent aura for Barrows Brothers!
-    if (def.isBrother) {
-      const aura = ctx.createRadialGradient(sc.x, sc.y - 20 * z, 4, sc.x, sc.y - 20 * z, 30 * z);
-      aura.addColorStop(0, 'rgba(98, 255, 190, 0.34)');
-      aura.addColorStop(1, 'rgba(40, 120, 90, 0)');
-      ctx.fillStyle = aura;
-      ctx.beginPath();
-      ctx.arc(sc.x, sc.y - 20 * z, 30 * z, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.globalAlpha = 0.84;
-    }
+    const mesh = new Mesh();
+    buildNpc(mesh, npc.monsterId, motion);
+    const height = this.modelHeight(npc.monsterId, mesh) * scale;
+    const width = def.isDragon ? 1.7 : def.isQuadruped ? 0.85 : 0.65;
 
-    // Ground shadow
-    ctx.fillStyle = 'rgba(0,0,0,0.35)';
-    ctx.beginPath();
-    ctx.ellipse(sc.x, sc.y, 12 * z, 6 * z, 0, 0, Math.PI * 2);
-    ctx.fill();
+    // Spectral aura for Barrows Brothers!
+    if (def.isBrother) this.drawGlow(ctx, sc.x, sc.y - height * 0.5, height * 0.8, 'rgba(98, 255, 190, 0.4)');
+    this.drawShadow(ctx, sc, (def.size || 1) * (def.isDragon ? 0.75 : def.isQuadruped ? 0.36 : 0.26));
 
-    if (def.isQuadruped) {
-      // Cow / Rat / Bloodworm
-      ctx.fillStyle = def.color;
-      ctx.beginPath();
-      ctx.ellipse(sc.x, sc.y - 10 * z, 14 * z, 9 * z, 0, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.fillStyle = def.accent;
-      ctx.beginPath();
-      ctx.arc(sc.x + 10 * z, sc.y - 14 * z, 6 * z, 0, Math.PI * 2);
-      ctx.fill();
-    } else {
-      // Humanoid NPC / Barrows Brother
-      // Legs
-      ctx.fillStyle = '#242424';
-      ctx.fillRect(sc.x - 6 * z, sc.y - 14 * z, 5 * z, 14 * z);
-      ctx.fillRect(sc.x + 1 * z, sc.y - 14 * z, 5 * z, 14 * z);
-      // Torso
-      ctx.fillStyle = def.color;
-      ctx.fillRect(sc.x - 9 * z, sc.y - 30 * z, 18 * z, 18 * z);
-      // Shoulders/Accent
-      ctx.fillStyle = def.accent;
-      ctx.fillRect(sc.x - 10 * z, sc.y - 31 * z, 20 * z, 5 * z);
-      // Head / Helm
-      ctx.fillStyle = def.isBrother ? def.color : '#8eb366';
-      ctx.beginPath();
-      ctx.arc(sc.x, sc.y - 37 * z, 7 * z, 0, Math.PI * 2);
-      ctx.fill();
-      // Glowing eyes for Barrows Brothers
-      if (def.isBrother) {
-        ctx.fillStyle = '#78ffb8';
-        ctx.fillRect(sc.x - 3 * z, sc.y - 38 * z, 2.5 * z, 2 * z);
-        ctx.fillRect(sc.x + 1 * z, sc.y - 38 * z, 2.5 * z, 2 * z);
-      }
-      // Iconic brother weapon visual
-      if (def.weaponVisual) {
-        ctx.strokeStyle = def.accent;
-        ctx.lineWidth = 3 * z;
-        ctx.beginPath();
-        ctx.moveTo(sc.x + 9 * z, sc.y - 22 * z);
-        ctx.lineTo(sc.x + (20 + swing) * z, sc.y - (38 - swing * 0.4) * z);
-        ctx.stroke();
-        if (def.weaponVisual === 'greataxe') {
-          ctx.fillStyle = '#9aa89b';
-          ctx.beginPath();
-          ctx.arc(sc.x + (20 + swing) * z, sc.y - 38 * z, 8 * z, 0, Math.PI * 2);
-          ctx.fill();
-        }
+    // Ice Burst: the body frosts over and ice grows around the feet
+    const frozen = npc.freezeTicks > 0;
+    if (frozen) {
+      for (let i = 0; i < 7; i++) {
+        const a = i * 0.9;
+        const r = width * 0.42;
+        mesh.limb([Math.cos(a) * r, Math.sin(a) * r, 0], [Math.cos(a) * r * 1.25, Math.sin(a) * r * 1.25, 0.24 + (i % 3) * 0.12], 0.1, 0.004, i % 2 ? '#a9ecff' : '#d8f8ff', { sides: 5 });
       }
     }
-
-    // Ice Burst Freeze Block!
-    if (npc.freezeTicks > 0) {
-      ctx.fillStyle = 'rgba(110, 225, 255, 0.42)';
-      ctx.fillRect(sc.x - 13 * z, sc.y - 40 * z, 26 * z, 40 * z);
-      ctx.strokeStyle = '#c4f6ff';
-      ctx.lineWidth = 1.5;
-      ctx.strokeRect(sc.x - 13 * z, sc.y - 40 * z, 26 * z, 40 * z);
-    }
-
-    ctx.restore();
+    const tint = frozen ? { tint: '#8fe0ff', tintAmount: 0.55 } : def.isBrother ? { tint: '#5fd6a0', tintAmount: 0.14 } : {};
+    drawMesh(ctx, mesh, sc, scale, this.pitch, this.cameraAngle + motion.facing, tint);
 
     // HP Bar (when in combat or damaged)
     if (npc.hp < npc.maxHp || npc.inCombatTicks > 0 || def.isBrother) {
-      this.drawHpBar(ctx, sc.x, sc.y - 50 * z, npc.hp, npc.maxHp);
+      this.drawHpBar(ctx, sc.x, sc.y - height - 12, npc.hp, npc.maxHp);
     }
 
     // Overhead battle cry
     if (npc.overheadText) {
-      this.drawFloatingTag(ctx, sc.x, sc.y - 62 * z, npc.overheadText, '#ffea3b');
+      this.drawFloatingTag(ctx, sc.x, sc.y - height - 20, npc.overheadText, '#ffea3b');
     }
 
-    // Hitbox
     this.entityHitboxes.push({
       kind: 'npc',
       npc,
       x: sc.x,
       y: sc.y,
-      w: 32 * z,
-      h: 48 * z,
+      w: width * scale,
+      h: height,
       label: `Attack ${def.name} (level-${def.combatLevel})`
     });
   }
 
+  // The tool, target and swing for whatever skill the player is training, or null
+  skillAction() {
+    const { player, map } = this.engine;
+    const sk = player.skilling;
+    const action = sk && SKILL_ACTIONS[sk.type];
+    if (!action) return null;
+    const toolId = this.engine.hasTool(action.tools);
+    const distance = (o) => Math.hypot(o.x - player.x, o.y - player.y);
+    const target = sk.objId
+      ? map.objects.find(o => o.id === sk.objId)
+      : map.objects.filter(o => o.type === action.station).sort((a, b) => distance(a) - distance(b))[0];
+    return {
+      tool: toolId ? this.toolLook(toolId) : null,
+      facing: target ? Math.atan2(target.y - player.y, target.x - player.x) : player.facing,
+      act: { type: action.type, p: (this.time / action.seconds) % 1 },
+    };
+  }
+
+  toolLook(itemId) {
+    const it = ITEMS[itemId];
+    return { kind: it.icon, color: it.color, id: itemId };
+  }
+
   drawPlayer(ctx, sc) {
     const p = this.engine.player;
-    const eq = p.equipment;
-    const z = this.cameraZoom;
-    const swing = p.anim ? Math.sin(p.anim.timer * 20) * 9 * z : 0;
+    const scale = this.modelScale() * CHARACTER_SCALE;
 
-    // Shadow
-    ctx.fillStyle = 'rgba(0,0,0,0.38)';
-    ctx.beginPath();
-    ctx.ellipse(sc.x, sc.y, 11 * z, 5.5 * z, 0, 0, Math.PI * 2);
-    ctx.fill();
-
-    // Cape
-    if (eq.cape && ITEMS[eq.cape]) {
-      ctx.fillStyle = ITEMS[eq.cape].color;
-      ctx.fillRect(sc.x - 8 * z, sc.y - 30 * z, 16 * z, 22 * z);
+    const skill = this.skillAction();
+    const motion = this.trackMotion(p, skill ? skill.facing : p.facing);
+    let tool = null;
+    if (skill) {
+      tool = skill.tool;
+      if (motion.walk === null) motion.act = skill.act;
+    } else if (motion.act?.type === 'dig') {
+      tool = this.toolLook('spade');
     }
 
-    // Legs
-    ctx.fillStyle = (eq.legs && ITEMS[eq.legs]) ? ITEMS[eq.legs].color : '#473d33';
-    ctx.fillRect(sc.x - 6 * z, sc.y - 14 * z, 5 * z, 14 * z);
-    ctx.fillRect(sc.x + 1 * z, sc.y - 14 * z, 5 * z, 14 * z);
-
-    // Boots
-    if (eq.feet && ITEMS[eq.feet]) {
-      ctx.fillStyle = ITEMS[eq.feet].color;
-      ctx.fillRect(sc.x - 6.5 * z, sc.y - 4 * z, 5.5 * z, 4 * z);
-      ctx.fillRect(sc.x + 1 * z, sc.y - 4 * z, 5.5 * z, 4 * z);
-    }
-
-    // Body Armour
-    ctx.fillStyle = (eq.body && ITEMS[eq.body]) ? ITEMS[eq.body].color : '#6e583b';
-    ctx.fillRect(sc.x - 8.5 * z, sc.y - 30 * z, 17 * z, 17 * z);
-
-    // Shield (left side)
-    if (eq.shield && ITEMS[eq.shield]) {
-      ctx.fillStyle = ITEMS[eq.shield].color;
-      ctx.beginPath();
-      ctx.moveTo(sc.x - 14 * z, sc.y - 26 * z);
-      ctx.lineTo(sc.x - 6 * z, sc.y - 26 * z);
-      ctx.lineTo(sc.x - 6 * z, sc.y - 14 * z);
-      ctx.lineTo(sc.x - 10 * z, sc.y - 10 * z);
-      ctx.lineTo(sc.x - 14 * z, sc.y - 14 * z);
-      ctx.closePath();
-      ctx.fill();
-      ctx.strokeStyle = '#1d1d1d';
-      ctx.lineWidth = 1;
-      ctx.stroke();
-    }
-
-    // Head / Helm
-    ctx.fillStyle = '#e6c29f';
-    ctx.beginPath();
-    ctx.arc(sc.x, sc.y - 36 * z, 6.5 * z, 0, Math.PI * 2);
-    ctx.fill();
-    if (eq.head && ITEMS[eq.head]) {
-      ctx.fillStyle = ITEMS[eq.head].color;
-      ctx.beginPath();
-      ctx.arc(sc.x, sc.y - 37.5 * z, 7.2 * z, Math.PI, 0);
-      ctx.fill();
-    }
-
-    // Equipped Weapon (right side)
-    const w = eq.weapon ? ITEMS[eq.weapon] : null;
-    if (w) {
-      ctx.save();
-      ctx.strokeStyle = w.color;
-      ctx.lineWidth = (w.icon === 'greataxe' ? 4 : 3) * z;
-      ctx.beginPath();
-      ctx.moveTo(sc.x + 8 * z, sc.y - 22 * z);
-      ctx.lineTo(sc.x + (18 + swing) * z, sc.y - (36 - swing * 0.5) * z);
-      ctx.stroke();
-      if (w.weaponType === 'magic') {
-        ctx.fillStyle = '#ff3838';
-        ctx.beginPath();
-        ctx.arc(sc.x + (18 + swing) * z, sc.y - (36 - swing * 0.5) * z, 4.5 * z, 0, Math.PI * 2);
-        ctx.fill();
-      }
-      ctx.restore();
-    }
+    this.drawShadow(ctx, sc, 0.27);
+    const mesh = new Mesh();
+    humanoid(mesh, playerLook(p.equipment, tool), motion);
+    drawMesh(ctx, mesh, sc, scale, this.pitch, this.cameraAngle + motion.facing);
 
     // Player HP bar when in combat or damaged
+    const top = sc.y - PLAYER_HEIGHT * scale;
     const maxHp = this.engine.getBaseLevel('hitpoints');
     if (p.hp < maxHp || p.inCombatTicks > 0) {
-      this.drawHpBar(ctx, sc.x, sc.y - 49 * z, p.hp, maxHp);
+      this.drawHpBar(ctx, sc.x, top - 10, p.hp, maxHp);
     }
 
     // Overhead Protection Prayer Icon!
-    let overhead = null;
-    for (const pId of p.activePrayers) {
-      const pr = PRAYERS.find(x => x.id === pId);
-      if (pr && pr.overhead) overhead = pr.overhead;
-    }
-    if (overhead) {
-      const oy = sc.y - 64 * z;
-      ctx.save();
-      ctx.fillStyle = 'rgba(20, 22, 26, 0.85)';
+    const overhead = PRAYERS.find(pr => pr.overhead && p.activePrayers.has(pr.id))?.overhead;
+    if (overhead) this.drawOverhead(ctx, sc.x, top - 26, overhead);
+  }
+
+  // White disc with a sword, a rune star or an arrow
+  drawOverhead(ctx, x, y, style) {
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.fillStyle = '#f4f1e6';
+    ctx.strokeStyle = '#2a2115';
+    ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    ctx.arc(0, 0, 12, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    ctx.lineJoin = 'round';
+    ctx.lineWidth = 1;
+    const shape = (color, pts) => {
+      ctx.fillStyle = color;
       ctx.beginPath();
-      ctx.arc(sc.x, oy, 11 * z, 0, Math.PI * 2);
+      pts.forEach(([px, py], i) => (i ? ctx.lineTo(px, py) : ctx.moveTo(px, py)));
+      ctx.closePath();
       ctx.fill();
-      ctx.strokeStyle = '#ffd84d';
-      ctx.lineWidth = 2;
       ctx.stroke();
-      ctx.fillStyle = overhead === 'melee' ? '#e8e8e8' : overhead === 'magic' ? '#63b8ff' : '#78e678';
-      ctx.font = `bold ${Math.round(12 * z)}px sans-serif`;
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'middle';
-      ctx.fillText(overhead === 'melee' ? '⚔' : overhead === 'magic' ? '✦' : '➶', sc.x, oy + 0.5);
-      ctx.restore();
+    };
+    if (style === 'magic') {
+      shape('#3f7be0', Array.from({ length: 10 }, (_, i) => {
+        const r = i % 2 ? 3.6 : 8.5;
+        return [Math.sin(i * Math.PI / 5) * r, -Math.cos(i * Math.PI / 5) * r];
+      }));
+    } else if (style === 'ranged') {
+      ctx.rotate(Math.PI / 4);
+      shape('#4aa53c', [[0, -9], [4, -3], [1.3, -3], [1.3, 5], [3.4, 8.5], [0, 6.5], [-3.4, 8.5], [-1.3, 5], [-1.3, -3], [-4, -3]]);
+    } else {
+      ctx.rotate(Math.PI / 4);
+      shape('#b9c0c8', [[0, -9.5], [2, -7], [2, 3], [-2, 3], [-2, -7]]);
+      shape('#d9ae3c', [[-4.6, 3], [4.6, 3], [4.6, 5], [-4.6, 5]]);
+      shape('#7a5230', [[-1.2, 5], [1.2, 5], [1.2, 9], [-1.2, 9]]);
     }
+    ctx.restore();
   }
 
   drawHpBar(ctx, cx, cy, hp, maxHp) {
@@ -1031,27 +941,19 @@ export class GameRenderer {
     const cy = this.viewH * 0.45;
     const r = Math.min(this.viewW, this.viewH) * 0.28;
 
-    // Ghostly helmeted skull visage
-    const grad = ctx.createRadialGradient(cx, cy, r * 0.1, cx, cy, r);
-    grad.addColorStop(0, 'rgba(130, 255, 190, 0.75)');
-    grad.addColorStop(0.55, 'rgba(42, 110, 78, 0.45)');
-    grad.addColorStop(1, 'rgba(0, 0, 0, 0)');
-    ctx.fillStyle = grad;
-    ctx.beginPath();
-    ctx.arc(cx, cy, r, 0, Math.PI * 2);
-    ctx.fill();
+    this.drawGlow(ctx, cx, cy, r * 1.3, 'rgba(110, 255, 180, 0.7)');
 
-    // Glowing hollow eyes & helm visor
-    ctx.fillStyle = '#08120c';
-    ctx.beginPath();
-    ctx.ellipse(cx - r * 0.24, cy - r * 0.1, r * 0.13, r * 0.08, -0.15, 0, Math.PI * 2);
-    ctx.ellipse(cx + r * 0.24, cy - r * 0.1, r * 0.13, r * 0.08, 0.15, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.fillStyle = '#9cffc4';
-    ctx.beginPath();
-    ctx.arc(cx - r * 0.24, cy - r * 0.1, r * 0.04, 0, Math.PI * 2);
-    ctx.arc(cx + r * 0.24, cy - r * 0.1, r * 0.04, 0, Math.PI * 2);
-    ctx.fill();
+    // The brother's own face, straight on and far too close
+    const mesh = new Mesh();
+    buildNpc(mesh, brother, { walk: null, run: false, act: null, time: this.time });
+    const top = this.modelHeight(brother, mesh);
+    mesh.faces = mesh.faces.filter(f => f.c[2] > top * 0.72 && Math.hypot(f.c[0], f.c[1]) < 0.3);
+    const scale = r * 3.4;
+    // Drawn solid on its own canvas first, so that fading it does not show the head inside the helm
+    const face = document.createElement('canvas');
+    face.width = face.height = Math.ceil(r * 4);
+    drawMesh(face.getContext('2d'), mesh, { x: r * 2, y: r * 2 + top * 0.86 * scale }, scale, 0.12, SOUTH, { tint: '#5fe0a0', tintAmount: 0.4 });
+    ctx.drawImage(face, cx - r * 2, cy - r * 2);
     ctx.restore();
   }
 
@@ -1096,6 +998,7 @@ export class GameRenderer {
           case TILE.SWAMP: mctx.fillStyle = '#334232'; break;
           case TILE.MOUND: mctx.fillStyle = '#756248'; break;
           case TILE.CRYPT_FLOOR: mctx.fillStyle = '#4c4f4d'; break;
+          case TILE.DARK_FLOOR: mctx.fillStyle = '#4a4550'; break;
           case TILE.FENCE: mctx.fillStyle = '#57422a'; break;
           default: mctx.fillStyle = '#444';
         }
@@ -1110,7 +1013,10 @@ export class GameRenderer {
       if (obj.type === 'bank' || obj.type === 'barrows_chest') {
         mctx.fillStyle = '#ffd94a';
         mctx.fillRect(dx - 3, dy - 3, 6, 6);
-      } else if (obj.type === 'portal' || obj.type === 'sarcophagus') {
+      } else if (obj.type === 'rock') {
+        mctx.fillStyle = ORES[obj.ore].color;
+        mctx.fillRect(dx - 2, dy - 2, 4, 4);
+      } else if (['portal', 'sarcophagus', 'ladder', 'lair_gate'].includes(obj.type)) {
         mctx.fillStyle = '#b966ff';
         mctx.fillRect(dx - 2.5, dy - 2.5, 5, 5);
       } else if (obj.type === 'altar') {

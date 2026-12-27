@@ -92,6 +92,11 @@ let dragMoved = false;
 
 window.addEventListener('keydown', (e) => {
   keys.add(e.key.toLowerCase());
+  if (e.key === 'Escape' && engine.activeModal && engine.activeModal !== 'welcome') {
+    engine.activeModal = null;
+    ui.renderModal();
+    return;
+  }
   if (engine.activeModal) return;
 
   if (e.key === '1' || e.key === 'F1') { e.preventDefault(); ui.setTab('combat'); }
@@ -107,6 +112,8 @@ window.addEventListener('keydown', (e) => {
 });
 
 window.addEventListener('keyup', (e) => keys.delete(e.key.toLowerCase()));
+// Keys released while the window is unfocused never fire keyup, which left the camera spinning
+window.addEventListener('blur', () => keys.clear());
 
 function getCanvasCoords(clientX, clientY) {
   const rect = canvas.getBoundingClientRect();
@@ -176,10 +183,10 @@ function openContextMenuAt(clientX, clientY) {
 
 // Mouse Input
 canvas.addEventListener('mousedown', (e) => {
+  dragMoved = false; // a middle-button drag ends without a click event to clear this
   if (e.button === 1 || (e.button === 0 && e.altKey)) {
     isDraggingCam = true;
     dragStartX = e.clientX;
-    dragMoved = false;
     e.preventDefault();
   }
 });
@@ -206,7 +213,7 @@ window.addEventListener('mouseup', () => {
 
 canvas.addEventListener('wheel', (e) => {
   e.preventDefault();
-  renderer.cameraZoom = Math.max(0.65, Math.min(1.65, renderer.cameraZoom - e.deltaY * 0.001));
+  renderer.cameraZoom = Math.max(0.65, Math.min(2.2, renderer.cameraZoom - e.deltaY * 0.001));
 }, { passive: false });
 
 canvas.addEventListener('click', (e) => {
@@ -266,7 +273,7 @@ canvas.addEventListener('touchmove', (e) => {
     const dx = e.touches[0].clientX - e.touches[1].clientX;
     const dy = e.touches[0].clientY - e.touches[1].clientY;
     const dist = Math.hypot(dx, dy);
-    renderer.cameraZoom = Math.max(0.65, Math.min(1.65, pinchStartZoom * (dist / pinchStartDist)));
+    renderer.cameraZoom = Math.max(0.65, Math.min(2.2, pinchStartZoom * (dist / pinchStartDist)));
     e.preventDefault();
   }
 }, { passive: false });
@@ -312,19 +319,18 @@ setInterval(saveNow, 15000);
 // === MAIN 60FPS ANIMATION LOOP ===
 let lastFrame = performance.now();
 function loop(now) {
+  requestAnimationFrame(loop);
   const dt = Math.min(0.1, (now - lastFrame) / 1000);
   lastFrame = now;
 
   if (keys.has('arrowleft') || keys.has('a')) renderer.cameraAngle -= dt * 2.1;
   if (keys.has('arrowright') || keys.has('d')) renderer.cameraAngle += dt * 2.1;
-  if (keys.has('arrowup') || keys.has('w')) renderer.cameraZoom = Math.min(1.65, renderer.cameraZoom + dt * 0.9);
+  if (keys.has('arrowup') || keys.has('w')) renderer.cameraZoom = Math.min(2.2, renderer.cameraZoom + dt * 0.9);
   if (keys.has('arrowdown') || keys.has('s')) renderer.cameraZoom = Math.max(0.65, renderer.cameraZoom - dt * 0.9);
 
   engine.updateFrame(now, dt);
   renderer.render(dt);
   ui.updateCompass();
-
-  requestAnimationFrame(loop);
 }
 requestAnimationFrame(loop);
 

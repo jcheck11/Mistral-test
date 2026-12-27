@@ -3,6 +3,7 @@
 import {
   TICK_MS, ITEMS, SPELLS, PRAYERS, MONSTERS, SKILL_IDS,
   BARROWS_BROTHERS_ORDER, BARROWS_UNIQUES_BY_BROTHER, ALL_BARROWS_UNIQUES,
+  ORES, SMELTING, SMITHING, SLAYER_TASKS, SLAYER_REWARDS, monsterPlural,
   levelForXp, createAdventurerPreset, createFreshPreset
 } from './data.js';
 import {
@@ -10,7 +11,15 @@ import {
 } from './world.js';
 import { sfx } from './audio.js';
 
-const SAVE_KEY = 'osrs_barrows_clone_save_v1';
+export const SAVE_KEY = 'osrs_barrows_clone_save_v1';
+const NPC_LEASH = 12; // tiles a monster will chase from its spawn before giving up
+
+// Older saves could hold broken stack counts; keep the item with at least one left
+function cleanStacks(list) {
+  return (list || [])
+    .filter(s => s && ITEMS[s.id])
+    .map(s => ({ id: s.id, count: Number.isFinite(s.count) && s.count > 0 ? s.count : 1 }));
+}
 
 export class GameEngine {
   constructor() {
@@ -77,6 +86,7 @@ export class GameEngine {
       attackCooldown: 0,
       eatCooldown: 0,
       ateRegularThisTick: false,
+      comboEatenThisTick: false,
       anim: null, // { type, timer }
       overheadText: null,
       overheadTimer: 0,
@@ -93,6 +103,9 @@ export class GameEngine {
       drainTimer: 26,
       lastMoundBrother: 'dharok',
     };
+
+    this.slayer = { task: null, points: 0, completed: 0 };
+    this.bossKills = {};
 
     this.chatLog = [];
     this.loadMap('lumbridge', 9, 14);
@@ -297,7 +310,7 @@ export class GameEngine {
     if (!slot) return;
     const def = ITEMS[slot.id];
     if (def.stackable) {
-      const take = Math.min(slot.count, amount);
+      const take = amount === 'all' ? slot.count : Math.min(slot.count, amount);
       this.addToBank(slot.id, take);
       slot.count -= take;
       if (slot.count <= 0) this.player.inventory.splice(invIndex, 1);
@@ -359,7 +372,8 @@ export class GameEngine {
       return;
     }
     const def = ITEMS[itemId];
-    if (!def.stackable && this.player.inventory.length + qty > 28) {
+    const slotsNeeded = def.stackable ? (this.countItem(itemId) > 0 ? 0 : 1) : qty;
+    if (this.player.inventory.length + slotsNeeded > 28) {
       this.addChat('You don\'t have enough inventory space.', 'game');
       return;
     }
@@ -379,11 +393,11 @@ export class GameEngine {
       const qty = Math.min(slot.count, 10);
       slot.count -= qty;
       if (slot.count <= 0) this.player.inventory.splice(invIndex, 1);
-      this.addItem('coins', sellPrice * qty);
+      this.addItem('coins', sellPrice * qty, true);
       this.addChat(`Sold ${qty}x ${def.name} for ${(sellPrice * qty).toLocaleString()} coins.`, 'game');
     } else {
       this.player.inventory.splice(invIndex, 1);
-      this.addItem('coins', sellPrice);
+      this.addItem('coins', sellPrice, true);
       this.addChat(`Sold ${def.name} for ${sellPrice.toLocaleString()} coins.`, 'game');
     }
     sfx.click();
@@ -477,9 +491,17 @@ export class GameEngine {
     this.onStateChange();
   }
 
+  canAttack(npc) {
+    return this.getBaseLevel('slayer') >= (npc.def.slayerLevel || 1);
+  }
+
   attackNpc(npcUid) {
     const npc = this.npcs.find(n => n.uid === npcUid && n.alive);
     if (!npc) return;
+    if (!this.canAttack(npc)) {
+      this.addChat(`You need Slayer level ${npc.def.slayerLevel} to fight ${npc.def.name}.`, 'game');
+      return;
+    }
     this.player.skilling = null;
     this.player.pendingAction = null;
     this.pendingDialogue = null;
@@ -496,19 +518,27 @@ export class GameEngine {
     this.player.skilling = null;
     this.pendingDialogue = null;
     this.activeModal = null;
+    this.player.path = [];
+    this.player.pendingAction = null;
     this.clickMarkers.push({ x: obj.x, y: obj.y, color: '#ff3b3b', life: 1.0 });
 
     const dist = Math.max(Math.abs(this.player.x - obj.x), Math.abs(this.player.y - obj.y));
-    const maxInteractDist = obj.type === 'mound' ? 1 : 1;
-    if (dist <= maxInteractDist && (obj.solid || (this.player.x === obj.x && this.player.y === obj.y) || dist <= 1)) {
+    if (dist <= 1) {
       this.executeObjectAction(obj);
     } else {
       const dest = obj.solid
         ? getAdjacentWalkable(this.map, obj.x, obj.y, this.player.x, this.player.y)
         : { x: obj.x, y: obj.y };
       if (dest) {
-        this.player.path = findPath(this.map, this.player.x, this.player.y, dest.x, dest.y);
-        this.player.pendingAction = { type: 'object', objId: obj.id };
+        const path = findPath(this.map, this.player.x, this.player.y, dest.x, dest.y);
+        if (path.length > 0) {
+          // Remember the tile we arrive from so doors know which way to lead
+          const from = path[path.length - 2] || { x: this.player.x, y: this.player.y };
+          this.player.path = path;
+          this.player.pendingAction = { type: 'object', objId: obj.id, from };
+        } else {
+          this.addChat('I can\'t reach that!', 'game');
+        }
       }
     }
     this.onStateChange();
@@ -519,6 +549,8 @@ export class GameEngine {
     if (!item) return;
     this.player.targetNpcId = null;
     this.player.skilling = null;
+    this.player.path = [];
+    this.player.pendingAction = null;
     this.clickMarkers.push({ x: item.x, y: item.y, color: '#ff3b3b', life: 1.0 });
 
     if (Math.hypot(this.player.x - item.x, this.player.y - item.y) <= 1.5) {
@@ -562,11 +594,14 @@ export class GameEngine {
 
     // 3. Eat food (with authentic Karambwan combo-eat support!)
     if (def.heal) {
-      const canCombo = def.comboEat && this.player.ateRegularThisTick;
+      const canCombo = def.comboEat && this.player.ateRegularThisTick && !this.player.comboEatenThisTick;
       if (this.player.eatCooldown > 0 && !canCombo) return;
       const maxHp = this.getBaseLevel('hitpoints');
       this.player.inventory.splice(invIndex, 1);
       this.player.hp = Math.min(maxHp, this.player.hp + def.heal);
+      if (def.comboEat) {
+        this.player.comboEatenThisTick = true;
+      }
       if (!canCombo) {
         this.player.eatCooldown = 2;
         this.player.ateRegularThisTick = true;
@@ -654,25 +689,27 @@ export class GameEngine {
         if (prevAmmo && prevCount > 0) this.addItem(prevAmmo, prevCount);
       }
     } else {
-      // Handle 2H weapons unequipping shield
-      if (def.twoHanded && eq.shield) {
-        if (this.player.inventory.length >= 28) {
-          this.addChat('Not enough inventory space to unequip your shield.', 'game');
-          return;
-        }
-        this.addItem(eq.shield, 1);
-        eq.shield = null;
-      }
-      if (def.slot === 'shield' && eq.weapon && ITEMS[eq.weapon]?.twoHanded) {
-        this.addItem(eq.weapon, 1);
-        eq.weapon = null;
-      }
+      // Two-handed weapons and shields push each other back into the bag
+      const displaced = [];
+      if (def.twoHanded && eq.shield) displaced.push('shield');
+      if (def.slot === 'shield' && ITEMS[eq.weapon]?.twoHanded) displaced.push('weapon');
 
       const prev = eq[def.slot];
+      const slotsAfter = this.player.inventory.length - 1 + (prev ? 1 : 0) + displaced.length;
+      if (slotsAfter > 28) {
+        this.addChat(`Not enough inventory space to unequip your ${displaced[0]}.`, 'game');
+        return;
+      }
+
       eq[def.slot] = slot.id;
       this.player.inventory.splice(invIndex, 1);
       if (prev) {
         this.player.inventory.splice(invIndex, 0, { id: prev, count: 1 });
+      }
+      for (const displacedSlot of displaced) {
+        this.addItem(eq[displacedSlot], 1);
+        eq[displacedSlot] = null;
+        if (displacedSlot === 'weapon') this.player.specActive = false;
       }
 
       // Auto-select weapon autocast spell if applicable
@@ -823,6 +860,9 @@ export class GameEngine {
       sfx.click();
       if (this.player.autocastSpell) {
         this.addChat(`Autocast set to ${sp.name}.`, 'game');
+        if (this.getPlayerCombatStyle() !== 'magic') {
+          this.addChat('Wield a staff or unequip your weapon to cast it.', 'game');
+        }
       } else {
         this.addChat('Autocast cleared.', 'game');
       }
@@ -839,7 +879,7 @@ export class GameEngine {
       let targetIdx = -1;
       for (let i = this.player.inventory.length - 1; i >= 0; i--) {
         const it = ITEMS[this.player.inventory[i].id];
-        if (it && it.id !== 'coins' && it.id !== 'spade' && it.icon !== 'rune' && !it.heal && !it.prayerRestore) {
+        if (it && it.id !== 'coins' && it.id !== 'spade' && it.icon !== 'rune' && !it.heal && !it.prayerRestore && !it.boostCombat) {
           targetIdx = i;
           break;
         }
@@ -897,7 +937,7 @@ export class GameEngine {
     this.addChat('Nothing interesting happens. Stand on one of the 6 Barrows mounds to dig into a crypt!', 'game');
   }
 
-  executeObjectAction(obj) {
+  executeObjectAction(obj, from = { x: this.player.x, y: this.player.y }) {
     switch (obj.type) {
       case 'bank':
         this.activeModal = 'bank';
@@ -971,7 +1011,7 @@ export class GameEngine {
         break;
 
       case 'crypt_door':
-        this.useCryptDoor(obj);
+        this.useCryptDoor(obj, from);
         break;
 
       case 'barrows_chest':
@@ -986,6 +1026,45 @@ export class GameEngine {
       case 'fishing_spot':
         this.startFishing(obj);
         break;
+
+      case 'rock':
+        this.startMining(obj);
+        break;
+
+      case 'furnace':
+      case 'anvil':
+        this.activeModal = obj.type;
+        sfx.click();
+        this.onStateChange();
+        break;
+
+      case 'slayer_master':
+        sfx.click();
+        this.talkToSlayerMaster();
+        break;
+
+      case 'ladder':
+        sfx.click();
+        this.loadMap(obj.dest, obj.destX ?? null, obj.destY ?? null);
+        this.addChat(`You enter ${this.map.name}.`, 'game');
+        break;
+
+      case 'lair_gate': {
+        const shield = ITEMS[this.player.equipment.shield];
+        this.pendingDialogue = {
+          speaker: 'Dragon\'s Lair',
+          text: shield?.dragonfireShield
+            ? 'The heat is fierce, but your shield should absorb most of the dragon\'s breath. Enter?'
+            : 'You have no anti-dragon shield equipped! Dragon breath can hit for 50. The General Store sells shields. Enter anyway?',
+          options: [
+            { label: 'Enter the lair', action: 'enter_lair' },
+            { label: 'Not yet', action: 'close' }
+          ]
+        };
+        sfx.click();
+        this.onStateChange();
+        break;
+      }
 
       case 'range':
         this.startCooking();
@@ -1034,17 +1113,15 @@ export class GameEngine {
     }
   }
 
-  useCryptDoor(doorObj) {
+  useCryptDoor(doorObj, from) {
     sfx.click();
-    // Move player through the door to the other side
-    const dx = doorObj.x - this.player.x;
-    const dy = doorObj.y - this.player.y;
+    // Each doorway is two tiles deep: walk out on the opposite side from the one we came in
     let destX = doorObj.x;
     let destY = doorObj.y;
-    if (Math.abs(dx) >= Math.abs(dy)) {
-      destX = dx >= 0 ? doorObj.x + 2 : doorObj.x - 1;
+    if (doorObj.axis === 'x') {
+      destX = from.x <= doorObj.x ? doorObj.x + 2 : doorObj.x - 1;
     } else {
-      destY = dy >= 0 ? doorObj.y + 2 : doorObj.y - 1;
+      destY = from.y <= doorObj.y ? doorObj.y + 2 : doorObj.y - 1;
     }
     if (!isTileBlocked(this.map, destX, destY)) {
       this.player.path = findPath(this.map, this.player.x, this.player.y, destX, destY);
@@ -1111,8 +1188,7 @@ export class GameEngine {
 
     let gotUnique = false;
     let newLogItems = [];
-    const uniqueHitChance = killCount > 0 ? 1 / Math.max(15, 85 - killCount * 11) : 0; // ~1/19 per roll at 6 kills => ~30% chance per chest? Wait let's make it ~1/88 per roll = ~7.7% or ~1/15 per chest (approx 1/90 per roll for 7 rolls => 1 - (89/90)^7 = 7.5%, let's tune to ~1/12 per chest => 1/78 per roll? Actually let's make it ~1/10 per chest at 6 kills so players genuinely get excited & rewarded in a single play session!)
-    // At 6 kills (7 rolls), per-roll chance 0.028 => ~18% per full 6-brother chest! Authentic feel & super gratifying!
+    // 6 kills = 7 rolls at 2.8% each, about an 18% unique chance per full chest
     const perRollUniqueProb = killCount === 0 ? 0 : (0.004 + killCount * 0.004);
 
     for (let r = 0; r < rolls; r++) {
@@ -1187,11 +1263,162 @@ export class GameEngine {
       this.loadMap('catacombs');
     } else if (action === 'reset_barrows') {
       this.resetBarrowsRun();
+    } else if (action === 'enter_lair') {
+      sfx.teleport();
+      this.loadMap('kbd_lair');
+      this.addChat('Three heads turn towards you...', 'important');
+    } else if (action === 'slayer_task') {
+      this.assignSlayerTask();
+    } else if (action === 'slayer_rewards') {
+      this.activeModal = 'slayer';
     }
     this.onStateChange();
   }
 
+  // === SLAYER ===
+  describeSlayerTask() {
+    const t = this.slayer.task;
+    if (!t) return null;
+    const where = SLAYER_TASKS.find(s => s.monster === t.monster)?.where;
+    return `${t.remaining} ${monsterPlural(t.monster)} left to slay. Find them in ${where}.`;
+  }
+
+  talkToSlayerMaster() {
+    const task = this.describeSlayerTask();
+    this.pendingDialogue = {
+      speaker: 'Vannaka, Slayer Master',
+      text: task
+        ? `You still have work to do: ${task}`
+        : 'Hunt what I tell you to and you\'ll earn Slayer XP and points for my rewards. Every fifth task pays a bonus. Ready?',
+      options: [
+        ...(task ? [] : [{ label: 'Give me an assignment', action: 'slayer_task' }]),
+        { label: `Show me the rewards (${this.slayer.points} points)`, action: 'slayer_rewards' },
+        { label: 'Goodbye', action: 'close' }
+      ]
+    };
+    this.onStateChange();
+  }
+
+  assignSlayerTask() {
+    if (this.slayer.task) return;
+    const combat = this.getCombatLevel();
+    const slayerLvl = this.getBaseLevel('slayer');
+    const suitable = SLAYER_TASKS.filter(t =>
+      combat >= t.minCombat && combat <= t.maxCombat && slayerLvl >= (MONSTERS[t.monster].slayerLevel || 1));
+    // Avoid handing out the same monster twice in a row when there is a choice
+    const fresh = suitable.filter(t => t.monster !== this.slayer.lastMonster);
+    const pool = fresh.length > 0 ? fresh : suitable;
+    const pick = pool[Math.floor(Math.random() * pool.length)];
+    const total = pick.min + Math.floor(Math.random() * (pick.max - pick.min + 1));
+    this.slayer.task = { monster: pick.monster, total, remaining: total };
+    this.slayer.lastMonster = pick.monster;
+    this.addChat(`New Slayer task: ${this.describeSlayerTask()}`, 'important');
+  }
+
+  creditSlayerKill(npc) {
+    const task = this.slayer.task;
+    if (!task || task.monster !== npc.monsterId) return;
+    task.remaining--;
+    this.addXp('slayer', npc.maxHp);
+    if (task.remaining > 0) return;
+    this.slayer.task = null;
+    this.slayer.completed++;
+    const points = this.slayer.completed % 5 === 0 ? 30 : 12;
+    this.slayer.points += points;
+    this.addChat(`Slayer task complete! You earn ${points} points (${this.slayer.points} total). Return to Vannaka for another.`, 'important');
+  }
+
+  buySlayerReward(rewardId) {
+    const reward = SLAYER_REWARDS.find(r => r.id === rewardId);
+    if (!reward) return;
+    if (this.slayer.points < reward.cost) {
+      this.addChat(`You need ${reward.cost} Slayer points for that.`, 'game');
+      return;
+    }
+    if (reward.id === 'skip') {
+      if (!this.slayer.task) {
+        this.addChat('You have no Slayer task to cancel.', 'game');
+        return;
+      }
+      this.slayer.task = null;
+      this.addChat('Your Slayer task has been cancelled.', 'game');
+    } else {
+      this.addItem(reward.item, reward.count, true);
+      this.addChat(`You receive: ${reward.name}.`, 'loot');
+    }
+    this.slayer.points -= reward.cost;
+    sfx.click();
+    this.onStateChange();
+  }
+
+  // Slayer helmet bonus against the current task
+  getSlayerMultiplier(npc) {
+    const onTask = this.slayer.task?.monster === npc.monsterId;
+    return onTask && this.player.equipment.head === 'slayer_helm' ? 1.15 : 1;
+  }
+
+  // === MINING & SMITHING ===
+  startMining(rockObj) {
+    const ore = ORES[rockObj.ore];
+    if (rockObj.respawnTick > this.tickCount) {
+      this.addChat('There is no ore left in this rock right now.', 'game');
+      return;
+    }
+    if (this.getBaseLevel('mining') < ore.level) {
+      this.addChat(`You need Mining level ${ore.level} to mine ${ore.name.toLowerCase()}.`, 'game');
+      return;
+    }
+    if (!this.hasTool(['rune_pickaxe', 'bronze_pickaxe'])) {
+      this.addChat('You need a pickaxe to mine this rock. The General Store sells them.', 'game');
+      return;
+    }
+    if (this.player.inventory.length >= 28) {
+      this.addChat('Your inventory is too full to hold any more ore.', 'game');
+      return;
+    }
+    this.player.skilling = { type: 'mining', objId: rockObj.id, timer: 2 };
+    this.addChat('You swing your pickaxe at the rock...', 'game');
+  }
+
+  hasMaterials(recipe) {
+    return Object.entries(recipe.materials).every(([id, n]) => this.countItem(id) >= n);
+  }
+
+  // kind is 'smelting' (furnace) or 'smithing' (anvil). Keeps going until materials run out.
+  startCrafting(kind, itemId) {
+    const recipe = (kind === 'smelting' ? SMELTING : SMITHING).find(r => r.item === itemId);
+    if (!recipe) return;
+    const name = ITEMS[itemId].name;
+    if (this.getBaseLevel('smithing') < recipe.level) {
+      this.addChat(`You need Smithing level ${recipe.level} to make a ${name}.`, 'game');
+      return;
+    }
+    if (kind === 'smithing' && !this.hasTool(['hammer'])) {
+      this.addChat('You need a hammer to work the metal. The General Store sells them.', 'game');
+      return;
+    }
+    if (!this.hasMaterials(recipe)) {
+      this.addChat(`You don't have the materials for a ${name}.`, 'game');
+      return;
+    }
+    this.activeModal = null;
+    this.player.skilling = { type: kind, recipe, timer: 2 };
+    this.addChat(kind === 'smelting' ? 'You load the furnace...' : 'You hammer the hot metal...', 'game');
+    this.onStateChange();
+  }
+
   // === SKILLING ===
+  // Returns the first tool in the list that is carried or wielded (list best tools first)
+  hasTool(toolIds) {
+    return toolIds.find(id => this.player.equipment.weapon === id || this.countItem(id) > 0) || null;
+  }
+
+  // First raw food in the bag that the player has the Cooking level for
+  findCookableIndex() {
+    const lvl = this.getBaseLevel('cooking');
+    return this.player.inventory.findIndex(s => ITEMS[s.id]?.raw && lvl >= ITEMS[s.id].cookLvl);
+  }
+
   startWoodcutting(treeObj) {
     if (treeObj.respawnTick > this.tickCount) {
       this.addChat('This tree has already been chopped down.', 'game');
@@ -1204,6 +1431,10 @@ export class GameEngine {
     }
     if (this.player.inventory.length >= 28) {
       this.addChat('Your inventory is too full to hold any more logs.', 'game');
+      return;
+    }
+    if (!this.hasTool(['rune_axe', 'bronze_axe'])) {
+      this.addChat('You need an axe to chop down this tree. The General Store sells them.', 'game');
       return;
     }
     this.player.skilling = { type: 'woodcutting', objId: treeObj.id, timer: 2 };
@@ -1220,14 +1451,23 @@ export class GameEngine {
       this.addChat('Your inventory is too full to hold any more fish.', 'game');
       return;
     }
+    if (!this.hasTool(['fishing_net'])) {
+      this.addChat('You need a small fishing net to fish here. The General Store sells them.', 'game');
+      return;
+    }
     this.player.skilling = { type: 'fishing', objId: spotObj.id, fishType: spotObj.fishType, timer: 3 };
-    this.addChat(`You cast your line for ${spotObj.fishType}...`, 'game');
+    this.addChat(`You cast your net for ${spotObj.fishType}...`, 'game');
   }
 
   startCooking() {
     const rawSlot = this.player.inventory.find(s => ITEMS[s.id]?.raw);
     if (!rawSlot) {
       this.addChat('You have no raw fish to cook! Catch shrimps or trout in the River Lum.', 'game');
+      return;
+    }
+    if (this.findCookableIndex() === -1) {
+      const def = ITEMS[rawSlot.id];
+      this.addChat(`You need Cooking level ${def.cookLvl} to cook ${def.name.toLowerCase()}.`, 'game');
       return;
     }
     this.player.skilling = { type: 'cooking', timer: 2 };
@@ -1250,7 +1490,7 @@ export class GameEngine {
       this.player.anim = { type: 'slash', timer: 0.4 };
       const lvl = this.getBaseLevel('woodcutting');
       const isOak = obj.treeKind === 'oak';
-      const chance = Math.min(0.85, (isOak ? 0.35 : 0.5) + lvl * 0.01);
+      const chance = Math.min(0.85, (isOak ? 0.35 : 0.5) + lvl * 0.01 + (this.hasTool(['rune_axe']) ? 0.15 : 0));
       if (Math.random() < chance) {
         this.addItem(isOak ? 'oak_logs' : 'logs', 1);
         this.addXp('woodcutting', isOak ? 37.5 : 25);
@@ -1279,8 +1519,43 @@ export class GameEngine {
       }
       sk.timer = 3;
       this.onStateChange();
+    } else if (sk.type === 'mining') {
+      const obj = this.map.objects.find(o => o.id === sk.objId);
+      if (!obj || obj.respawnTick > this.tickCount) {
+        this.player.skilling = null;
+        return;
+      }
+      const ore = ORES[obj.ore];
+      const hasRune = this.hasTool(['rune_pickaxe']) !== null;
+      sfx.chop();
+      this.player.anim = { type: 'slash', timer: 0.4 };
+      const chance = Math.min(0.9, 0.35 + (this.getBaseLevel('mining') - ore.level) * 0.012 + (hasRune ? 0.15 : 0));
+      if (Math.random() < chance) {
+        this.addItem(obj.ore, 1);
+        this.addXp('mining', ore.xp);
+        this.addChat(`You manage to mine some ${ore.name.toLowerCase()}.`, 'game');
+        obj.respawnTick = this.tickCount + ore.respawn;
+        this.player.skilling = null;
+      }
+      sk.timer = hasRune ? 2 : 3;
+      this.onStateChange();
+    } else if (sk.type === 'smelting' || sk.type === 'smithing') {
+      const { recipe } = sk;
+      if (!this.hasMaterials(recipe)) {
+        this.addChat('You have run out of materials.', 'game');
+        this.player.skilling = null;
+        return;
+      }
+      for (const [id, n] of Object.entries(recipe.materials)) this.removeItem(id, n);
+      this.addItem(recipe.item, 1);
+      this.addXp('smithing', recipe.xp);
+      sfx.block();
+      this.player.anim = { type: 'slash', timer: 0.4 };
+      this.addChat(`You make a ${ITEMS[recipe.item].name}.`, 'game');
+      sk.timer = sk.type === 'smelting' ? 3 : 4;
+      this.onStateChange();
     } else if (sk.type === 'cooking') {
-      const idx = this.player.inventory.findIndex(s => ITEMS[s.id]?.raw);
+      const idx = this.findCookableIndex();
       if (idx === -1) {
         this.addChat('You have finished cooking all your fish.', 'game');
         this.player.skilling = null;
@@ -1297,12 +1572,23 @@ export class GameEngine {
   }
 
   // === COMBAT FORMULAS ===
+  hasAmmoFor(weapon) {
+    const { ammo, ammoCount } = this.player.equipment;
+    return !!ammo && ammoCount > 0 && ITEMS[ammo].ammoType === weapon.ammoType;
+  }
+
   computePlayerAttack(npc) {
     const bonuses = this.getEquipmentBonuses();
     const style = this.getPlayerCombatStyle();
     const w = this.getPlayerWeapon();
     const barrowsSet = this.getActiveBarrowsSet();
     let useSpec = false;
+
+    if (style === 'ranged' && !this.hasAmmoFor(w)) {
+      this.addChat(`You have no ${w.ammoType === 'bolt' ? 'bolt racks' : 'arrows'} equipped for your ${w.name}!`, 'combat');
+      this.player.targetNpcId = null;
+      return;
+    }
 
     if (this.player.specActive && w && w.spec && this.player.specEnergy >= w.spec.cost) {
       useSpec = true;
@@ -1322,7 +1608,8 @@ export class GameEngine {
       if (p.rngMult) rngMult = Math.max(rngMult, p.rngMult);
     }
 
-    const hitsCount = useSpec && w.spec.hits ? w.spec.hits : 1;
+    const slayerMult = this.getSlayerMultiplier(npc);
+    let hitsCount = useSpec && w.spec.hits ? w.spec.hits : 1;
 
     if (style === 'magic') {
       const spellId = this.player.autocastSpell || (w && w.autocast) || 'wind_strike';
@@ -1338,18 +1625,18 @@ export class GameEngine {
       this.player.attackCooldown = 5;
 
       const effMag = this.getSkillLevel('magic') * magMult + 8;
-      const attRoll = effMag * (bonuses.mag + 64);
+      const attRoll = effMag * (bonuses.mag + 64) * slayerMult;
       const defRoll = (npc.def.def + 9) * ((npc.def.magDef ?? 0) + 64);
       const hitChance = attRoll > defRoll
         ? 1 - (defRoll + 2) / (2 * (attRoll + 1))
         : attRoll / (2 * (defRoll + 1));
 
-      let maxHit = sp.maxHit;
+      let maxHit = Math.floor(sp.maxHit * slayerMult);
       if (w && w.id === 'ahrims_staff') maxHit = Math.floor(maxHit * 1.08);
       if (barrowsSet === 'ahrim') maxHit = Math.floor(maxHit * 1.15);
 
       const dmg = Math.random() < Math.max(0.1, hitChance)
-        ? Math.floor(Math.random() * (maxHit + 1))
+        ? Math.min(npc.hp, Math.floor(Math.random() * (maxHit + 1)))
         : 0;
 
       this.projectiles.push({
@@ -1371,29 +1658,29 @@ export class GameEngine {
     }
 
     if (style === 'ranged') {
-      // Check ammo if bow/crossbow
       const eq = this.player.equipment;
-      if (eq.ammo && eq.ammoCount > 0) {
-        eq.ammoCount = Math.max(0, eq.ammoCount - hitsCount);
-        if (eq.ammoCount === 0) eq.ammo = null;
-      }
+      hitsCount = Math.min(hitsCount, eq.ammoCount);
+      eq.ammoCount -= hitsCount;
+      if (eq.ammoCount === 0) eq.ammo = null;
       sfx.bow();
       this.player.anim = { type: 'ranged', timer: 0.4 };
       this.player.attackCooldown = w ? w.speed : 4;
 
       const effRng = this.getSkillLevel('ranged') * rngMult + 8;
-      const attRoll = effRng * (bonuses.rng + 64) * (useSpec ? w.spec.accMult : 1);
+      const attRoll = effRng * (bonuses.rng + 64) * (useSpec ? w.spec.accMult : 1) * slayerMult;
       const defRoll = (npc.def.def + 9) * ((npc.def.rngDef ?? npc.def.def) + 64);
       const hitChance = attRoll > defRoll
         ? 1 - (defRoll + 2) / (2 * (attRoll + 1))
         : attRoll / (2 * (defRoll + 1));
       const rngStr = bonuses.rngStr || 40;
-      const maxHit = Math.floor((0.5 + effRng * (rngStr + 64) / 640) * (useSpec ? w.spec.dmgMult : 1));
+      const maxHit = Math.floor((0.5 + effRng * (rngStr + 64) / 640) * (useSpec ? w.spec.dmgMult : 1) * slayerMult);
 
+      let hpLeft = npc.hp;
       for (let h = 0; h < hitsCount; h++) {
         const dmg = Math.random() < Math.max(0.1, hitChance)
-          ? Math.floor(Math.random() * (maxHit + 1))
+          ? Math.min(hpLeft, Math.floor(Math.random() * (maxHit + 1)))
           : 0;
+        hpLeft -= dmg;
         this.projectiles.push({
           fromX: this.player.x, fromY: this.player.y,
           toX: npc.x, toY: npc.y,
@@ -1420,13 +1707,13 @@ export class GameEngine {
 
     const effAtt = this.getSkillLevel('attack') * attMult + styleAtt + 8;
     const effStr = this.getSkillLevel('strength') * strMult + styleStr + 8;
-    const attRoll = effAtt * (bonuses.att + 64) * (useSpec ? w.spec.accMult : 1);
+    const attRoll = effAtt * (bonuses.att + 64) * (useSpec ? w.spec.accMult : 1) * slayerMult;
     const defRoll = (npc.def.def + 9) * (npc.def.def + 64);
     let hitChance = attRoll > defRoll
       ? 1 - (defRoll + 2) / (2 * (attRoll + 1))
       : attRoll / (2 * (defRoll + 1));
 
-    let maxHit = Math.floor((0.5 + effStr * (bonuses.str + 64) / 640) * (useSpec ? w.spec.dmgMult : 1));
+    let maxHit = Math.floor((0.5 + effStr * (bonuses.str + 64) / 640) * (useSpec ? w.spec.dmgMult : 1) * slayerMult);
 
     // Dharok's full set bonus: massive damage boost at low HP!
     if (barrowsSet === 'dharok') {
@@ -1444,6 +1731,7 @@ export class GameEngine {
         ? Math.floor(Math.random() * (maxHit + 1))
         : 0;
       if (veracProc) dmg += 1;
+      dmg = Math.min(dmg, npc.hp); // no XP for overkill
 
       this.applyDamageToNpc(npc, dmg, 'melee', h * 0.25);
 
@@ -1475,6 +1763,7 @@ export class GameEngine {
     if (!npc.alive) return;
     npc.hp = Math.max(0, npc.hp - dmg);
     npc.targetPlayer = true;
+    npc.returningHome = false;
     npc.inCombatTicks = 12;
     this.addSplat(npc.x, npc.y, dmg, dmg > 0 ? '#d92626' : '#2b6bd9', yOffset);
     if (dmg > 0) sfx.hit();
@@ -1493,6 +1782,8 @@ export class GameEngine {
       this.player.targetNpcId = null;
     }
 
+    this.creditSlayerKill(npc);
+
     // Barrows Brother slain!
     if (npc.def.isBrother) {
       const bId = npc.def.brotherId;
@@ -1504,7 +1795,9 @@ export class GameEngine {
       if (count === 5) {
         const remaining = BARROWS_BROTHERS_ORDER.find(b => !this.barrows.killed[b]);
         const rName = remaining.charAt(0).toUpperCase() + remaining.slice(1);
-        this.addChat(`5/6 brothers slain! Head to ${rName}'s crypt to enter the hidden Catacombs tunnel!`, 'important');
+        this.addChat(remaining === this.barrows.tunnelBrother
+          ? `5/6 brothers slain! Head to ${rName}'s crypt to enter the hidden Catacombs tunnel!`
+          : `5/6 brothers slain! Only ${rName} remains.`, 'important');
       }
       this.onStateChange();
       return;
@@ -1516,12 +1809,19 @@ export class GameEngine {
       this.addChat(`Reward Potential increased to ${Math.round(this.barrows.rewardPotential)}%.`, 'game');
     }
 
+    if (npc.def.isBoss) {
+      this.bossKills[npc.monsterId] = (this.bossKills[npc.monsterId] || 0) + 1;
+      sfx.lootChest(false);
+      this.addChat(`You have defeated the ${npc.def.name}! Kill count: ${this.bossKills[npc.monsterId]}.`, 'important');
+    }
+
     // Roll monster drops
     if (npc.def.drops) {
       for (const d of npc.def.drops) {
         if (Math.random() <= d.chance) {
           const qty = d.min + Math.floor(Math.random() * (d.max - d.min + 1));
           this.spawnGroundItem(d.item, qty, npc.x, npc.y);
+          if (d.rare) this.addChat(`Rare drop: ${ITEMS[d.item].name}!`, 'loot');
         }
       }
     }
@@ -1535,8 +1835,18 @@ export class GameEngine {
     this.player.inCombatTicks = 12;
 
     // Auto-retaliate!
-    if (this.player.autoRetaliate && !this.player.targetNpcId && this.player.path.length === 0) {
+    if (this.player.autoRetaliate && this.canAttack(npc) && !this.player.targetNpcId && this.player.path.length === 0) {
       this.player.targetNpcId = npc.uid;
+      this.player.skilling = null;
+    }
+
+    // Dragons bite up close half the time and otherwise breathe
+    if (def.isDragon) {
+      const dist = Math.hypot(npc.x - this.player.x, npc.y - this.player.y);
+      if (dist > 1.5 + def.radius || Math.random() < 0.5) {
+        this.breatheDragonfire(npc);
+        return;
+      }
     }
 
     // Check Protection Prayers
@@ -1608,6 +1918,37 @@ export class GameEngine {
     }
   }
 
+  // Dragon breath never misses. An anti-dragon shield and Protect from Magic each soften it.
+  breatheDragonfire(npc) {
+    const shielded = !!ITEMS[this.player.equipment.shield]?.dragonfireShield;
+    const prayed = this.player.activePrayers.has('protect_magic');
+    const maxHit = Math.floor((shielded ? 10 : 50) * (prayed ? 0.5 : 1));
+    const dmg = Math.floor(Math.random() * (maxHit + 1));
+    const breath = [
+      { color: '#ff7a1a' },
+      { color: '#7de0ff', effect: () => {
+        this.player.attackCooldown += 2;
+        this.addChat('The icy breath slows your next attack!', 'combat');
+      } },
+      { color: '#e6e05a', effect: () => {
+        this.player.prayer = Math.max(0, this.player.prayer - 4);
+        this.addChat('The shocking breath drains your Prayer!', 'combat');
+      } },
+    ][Math.floor(Math.random() * 3)];
+
+    sfx.magic();
+    this.projectiles.push({
+      fromX: npc.x, fromY: npc.y,
+      toX: this.player.x, toY: this.player.y,
+      color: breath.color,
+      progress: 0,
+      onImpact: () => {
+        if (breath.effect && dmg > 0) breath.effect();
+        this.applyDamageToPlayer(dmg, npc);
+      }
+    });
+  }
+
   applyDamageToPlayer(dmg, npc, veracPierced = false) {
     this.player.hp = Math.max(0, this.player.hp - dmg);
     this.addSplat(this.player.x, this.player.y, dmg, dmg > 0 ? '#d92626' : '#2b6bd9');
@@ -1642,6 +1983,7 @@ export class GameEngine {
       this.player.prayer = this.getBaseLevel('prayer');
       this.player.runEnergy = 100;
       this.player.boosts = { attack: 0, strength: 0, defence: 0 };
+      this.activeModal = null;
       this.addChat('Oh dear, you are dead! You awaken safely in Lumbridge Courtyard with your items intact.', 'important');
       this.loadMap('lumbridge');
     }
@@ -1659,6 +2001,7 @@ export class GameEngine {
     p.prevX = p.x;
     p.prevY = p.y;
     p.ateRegularThisTick = false;
+    p.comboEatenThisTick = false;
 
     if (p.attackCooldown > 0) p.attackCooldown--;
     if (p.eatCooldown > 0) p.eatCooldown--;
@@ -1704,7 +2047,7 @@ export class GameEngine {
     }
 
     // Barrows Underground Spectral Prayer Drain!
-    if (this.map.isUnderground) {
+    if (this.map.spectralDrain) {
       this.barrows.drainTimer--;
       if (this.barrows.drainTimer <= 0) {
         this.barrows.drainTimer = 28; // every ~16.8 seconds
@@ -1726,7 +2069,7 @@ export class GameEngine {
 
     if (targetNpc) {
       const style = this.getPlayerCombatStyle();
-      const range = style === 'melee' ? 1.5 : 7.0;
+      const range = style === 'melee' ? 1.5 + (targetNpc.def.radius || 0) : 7.0;
       const dist = Math.hypot(targetNpc.x - p.x, targetNpc.y - p.y);
       p.facing = Math.atan2(targetNpc.y - p.y, targetNpc.x - p.x);
 
@@ -1746,6 +2089,7 @@ export class GameEngine {
     }
 
     // Player Movement (Walk 1 tile / Run 2 tiles per tick)
+    let ran = false;
     if (p.path.length > 0) {
       const steps = (p.running && p.runEnergy >= 1) ? 2 : 1;
       for (let s = 0; s < steps && p.path.length > 0; s++) {
@@ -1753,11 +2097,15 @@ export class GameEngine {
         p.facing = Math.atan2(next.y - p.y, next.x - p.x);
         p.x = next.x;
         p.y = next.y;
-        if (steps === 2) p.runEnergy = Math.max(0, p.runEnergy - 0.65);
+        if (steps === 2) {
+          p.runEnergy = Math.max(0, p.runEnergy - 0.65);
+          ran = true;
+        }
       }
       if (p.runEnergy < 1) p.running = false;
-    } else {
-      // Regenerate Run Energy when standing still
+    }
+    if (!ran) {
+      // Regenerate Run Energy when walking or standing still
       p.runEnergy = Math.min(100, p.runEnergy + 0.45);
     }
 
@@ -1768,7 +2116,7 @@ export class GameEngine {
       if (act.type === 'object') {
         const obj = this.map.objects.find(o => o.id === act.objId);
         if (obj && Math.hypot(obj.x - p.x, obj.y - p.y) <= 1.8) {
-          this.executeObjectAction(obj);
+          this.executeObjectAction(obj, act.from);
         }
       } else if (act.type === 'pickup') {
         const gi = this.groundItems.find(g => g.uid === act.gid);
@@ -1782,7 +2130,9 @@ export class GameEngine {
     this.processSkillingTick();
 
     // Update NPCs
-    for (const npc of this.npcs) {
+    const mapNpcs = this.npcs;
+    for (const npc of mapNpcs) {
+      if (this.npcs !== mapNpcs) break; // the player died and left this map
       npc.prevX = npc.x;
       npc.prevY = npc.y;
 
@@ -1797,6 +2147,7 @@ export class GameEngine {
             npc.prevX = npc.x;
             npc.prevY = npc.y;
             npc.targetPlayer = false;
+            npc.returningHome = false;
             npc.freezeTicks = 0;
           }
         }
@@ -1811,15 +2162,23 @@ export class GameEngine {
         if (npc.overheadTimer <= 0) npc.overheadText = null;
       }
 
-      // Aggressive catacombs monsters aggro within 3 tiles
-      if (!npc.targetPlayer && this.currentMapId === 'catacombs') {
-        if (Math.hypot(p.x - npc.x, p.y - npc.y) <= 3.2) {
+      // Aggressive monsters attack on sight
+      const aggroRange = this.currentMapId === 'catacombs' ? 3.2 : npc.def.aggroRange;
+      if (!npc.targetPlayer && !npc.returningHome && aggroRange) {
+        if (Math.hypot(p.x - npc.x, p.y - npc.y) <= aggroRange) {
           npc.targetPlayer = true;
         }
       }
 
+      // Overworld monsters give up when dragged too far from home
+      const homeDist = Math.hypot(npc.x - npc.homeX, npc.y - npc.homeY);
+      if (npc.targetPlayer && homeDist > NPC_LEASH && !npc.def.isBrother && this.currentMapId !== 'catacombs') {
+        npc.targetPlayer = false;
+        npc.returningHome = true;
+      }
+
       if (npc.targetPlayer) {
-        const range = npc.def.style === 'melee' ? 1.5 : 6.0;
+        const range = npc.def.attackRange || (npc.def.style === 'melee' ? 1.5 : 6.0);
         const dist = Math.hypot(p.x - npc.x, p.y - npc.y);
         npc.facing = Math.atan2(p.y - npc.y, p.x - npc.x);
 
@@ -1839,6 +2198,13 @@ export class GameEngine {
             }
           }
         }
+      } else if (npc.returningHome) {
+        const step = npc.freezeTicks <= 0 && findPath(this.map, npc.x, npc.y, npc.homeX, npc.homeY)[0];
+        if (step) {
+          npc.x = step.x;
+          npc.y = step.y;
+        }
+        if (homeDist <= 1.5) npc.returningHome = false;
       } else if (Math.random() < 0.08 && npc.freezeTicks <= 0) {
         // Gentle idle wander near home tile
         const dirs = [[1, 0], [-1, 0], [0, 1], [0, -1]];
@@ -1864,6 +2230,7 @@ export class GameEngine {
 
   // Called every requestAnimationFrame (60fps visual interpolation & timers)
   updateFrame(now, dt) {
+    if (this.activeModal === 'welcome') this.lastTickTime = now; // paused behind the title screen
     const elapsed = now - this.lastTickTime;
     if (elapsed >= TICK_MS) {
       this.lastTickTime = now - (elapsed % TICK_MS);
@@ -1872,12 +2239,14 @@ export class GameEngine {
     this.tickProgress = Math.min(1, (now - this.lastTickTime) / TICK_MS);
 
     // Update projectiles
-    for (let i = this.projectiles.length - 1; i >= 0; i--) {
-      const pr = this.projectiles[i];
+    const inFlight = this.projectiles;
+    for (let i = inFlight.length - 1; i >= 0; i--) {
+      const pr = inFlight[i];
       pr.progress += dt * 3.1;
       if (pr.progress >= 1) {
+        inFlight.splice(i, 1);
         if (pr.onImpact) pr.onImpact();
-        this.projectiles.splice(i, 1);
+        if (this.projectiles !== inFlight) break; // the hit killed the player and changed map
       }
     }
 
@@ -1966,6 +2335,8 @@ export class GameEngine {
           skilling: null,
         },
         barrows: this.barrows,
+        slayer: this.slayer,
+        bossKills: this.bossKills,
       };
       localStorage.setItem(SAVE_KEY, JSON.stringify(data));
       return true;
@@ -1983,6 +2354,9 @@ export class GameEngine {
       this.player = {
         ...this.player,
         ...data.player,
+        skills: { ...Object.fromEntries(SKILL_IDS.map(id => [id, 0])), ...data.player.skills },
+        inventory: cleanStacks(data.player.inventory),
+        bank: cleanStacks(data.player.bank),
         activePrayers: new Set(data.player.activePrayers || []),
         path: [],
         targetNpcId: null,
@@ -1990,6 +2364,8 @@ export class GameEngine {
         skilling: null,
       };
       this.barrows = { ...this.barrows, ...data.barrows };
+      this.slayer = { task: null, points: 0, completed: 0, ...data.slayer };
+      this.bossKills = { ...data.bossKills };
       if (Array.isArray(data.chatLog) && data.chatLog.length > 0) {
         this.chatLog = data.chatLog;
       }
