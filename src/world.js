@@ -1,5 +1,7 @@
 // Old School RuneScape Clone — World Maps, Barrows Crypts & Pathfinding
 
+import { ORES } from './data.js';
+
 export const TILE = {
   GRASS: 0,
   PATH: 1,
@@ -53,6 +55,15 @@ function strokeRect(grid, x0, y0, x1, y1, val) {
     grid[y][x0] = val;
     grid[y][x1] = val;
   }
+}
+
+function rock(id, ore, x, y) {
+  const { name, level } = ORES[ore];
+  const label = name.replace(' ore', '');
+  return {
+    id, type: 'rock', ore, name: `${label} rock`, action: 'Mine', x, y, solid: true, respawnTick: 0,
+    examine: `A rocky outcrop holding ${label.toLowerCase()} (Lvl ${level} Mining).`
+  };
 }
 
 export function buildLumbridgeMap() {
@@ -111,6 +122,18 @@ export function buildLumbridgeMap() {
     { id: 'lumb_fountain', type: 'fountain', name: 'Courtyard fountain', action: 'Examine', x: 9, y: 16, solid: true, examine: 'Clear cool water bubbles in Lumbridge Courtyard.' },
     { id: 'lumb_shop', type: 'shop', name: 'Lumbridge General Store', action: 'Trade', x: 12, y: 12, solid: true, examine: 'Buy food, runes, prayer potions, and combat gear.' },
     { id: 'lumb_portal', type: 'portal', name: 'Barrows Swamp Portal', action: 'Enter', dest: 'barrows', x: 12, y: 20, solid: true, examine: 'A swirling Morytania rift leading directly to the Barrows mounds!' },
+
+    { id: 'lumb_furnace', type: 'furnace', name: 'Furnace', action: 'Smelt', x: 8, y: 20, solid: true, examine: 'Smelt ore into bars here.' },
+    { id: 'lumb_anvil', type: 'anvil', name: 'Anvil', action: 'Smith', x: 10, y: 21, solid: true, examine: 'Hammer bars into weapons and armour here.' },
+    { id: 'slayer_master', type: 'slayer_master', name: 'Vannaka', action: 'Talk-to', x: 12, y: 15, solid: true, examine: 'A Slayer Master. He hands out monster-hunting assignments.' },
+    { id: 'dungeon_down', type: 'ladder', name: 'Dungeon trapdoor', label: 'Dungeon', action: 'Climb-down', dest: 'dungeon', x: 11, y: 6, solid: true, examine: 'A ladder leads down into Lumbridge Dungeon.' },
+
+    // Surface mine (south-east)
+    rock('rock_cu_1', 'copper_ore', 28, 31),
+    rock('rock_cu_2', 'copper_ore', 30, 32),
+    rock('rock_sn_1', 'tin_ore', 31, 30),
+    rock('rock_sn_2', 'tin_ore', 33, 31),
+    rock('rock_fe_1', 'iron_ore', 33, 28),
 
     // Fishing spots along River Lum
     { id: 'fish_1', type: 'fishing_spot', name: 'Net Fishing spot', action: 'Net', fishType: 'shrimps', x: 19, y: 11, solid: false, examine: 'Ripples of shrimp near the river bank.' },
@@ -275,6 +298,7 @@ export function buildCryptMap(brotherId) {
     spawns: [],
     spawnPoint: { x: 7, y: 10 },
     ambient: 'crypt',
+    spectralDrain: true,
     isUnderground: true,
   };
 }
@@ -382,7 +406,81 @@ export function buildCatacombsMap() {
     spawns,
     spawnPoint: { x: 4, y: 4 },
     ambient: 'catacombs',
+    spectralDrain: true,
     isUnderground: true,
+  };
+}
+
+// Four caves joined by tunnels: entrance (crawlers), giants' hall, mine, bloodvelds, demon hall
+export function buildDungeonMap() {
+  const width = 35;
+  const height = 30;
+  const tiles = createGrid(width, height, TILE.CRYPT_WALL);
+  const dig = (x0, y0, x1, y1) => fillRect(tiles, x0, y0, x1, y1, TILE.DARK_FLOOR);
+
+  dig(2, 2, 10, 9);     // entrance cave
+  dig(11, 5, 13, 6);    // tunnel east
+  dig(14, 2, 24, 11);   // giants' hall
+  dig(25, 6, 26, 7);    // tunnel east
+  dig(27, 3, 32, 13);   // bloodveld cave
+  dig(5, 10, 6, 13);    // tunnel south
+  dig(2, 14, 10, 23);   // mine
+  dig(18, 12, 19, 14);  // tunnel south
+  dig(13, 15, 26, 25);  // demon hall
+  // Broken pillars
+  for (const [x, y] of [[17, 5], [21, 8], [16, 19], [23, 19], [30, 8]]) tiles[y][x] = TILE.CRYPT_WALL;
+
+  const objects = [
+    { id: 'dungeon_up', type: 'ladder', name: 'Ladder', label: 'Exit', action: 'Climb-up', dest: 'lumbridge', destX: 11, destY: 7, x: 3, y: 3, solid: true, examine: 'Back up to Lumbridge.' },
+    { id: 'lair_gate', type: 'lair_gate', name: 'Dragon\'s lair', action: 'Enter', dest: 'kbd_lair', x: 19, y: 25, solid: true, examine: 'Heat rolls out of the gate. The King Black Dragon waits inside. Bring an anti-dragon shield!' },
+    rock('rock_d_fe_1', 'iron_ore', 2, 15),
+    rock('rock_d_fe_2', 'iron_ore', 2, 17),
+    rock('rock_d_coal_1', 'coal', 2, 20),
+    rock('rock_d_coal_2', 'coal', 4, 23),
+    rock('rock_d_coal_3', 'coal', 6, 23),
+    rock('rock_d_coal_4', 'coal', 8, 23),
+    rock('rock_d_mith_1', 'mithril_ore', 10, 21),
+    rock('rock_d_mith_2', 'mithril_ore', 10, 19),
+    rock('rock_d_addy_1', 'adamantite_ore', 10, 17),
+    rock('rock_d_rune_1', 'runite_ore', 10, 15),
+  ];
+
+  const spawns = [
+    { monsterId: 'cave_crawler', x: 8, y: 3 },
+    { monsterId: 'cave_crawler', x: 9, y: 8 },
+    { monsterId: 'cave_crawler', x: 4, y: 8 },
+    { monsterId: 'hill_giant', x: 16, y: 9 },
+    { monsterId: 'hill_giant', x: 19, y: 4 },
+    { monsterId: 'hill_giant', x: 22, y: 10 },
+    { monsterId: 'hill_giant', x: 23, y: 4 },
+    { monsterId: 'bloodveld', x: 29, y: 5 },
+    { monsterId: 'bloodveld', x: 31, y: 10 },
+    { monsterId: 'bloodveld', x: 28, y: 12 },
+    { monsterId: 'lesser_demon', x: 15, y: 22 },
+    { monsterId: 'lesser_demon', x: 24, y: 22 },
+    { monsterId: 'lesser_demon', x: 24, y: 16 },
+  ];
+
+  return {
+    id: 'dungeon', name: 'Lumbridge Dungeon', width, height, tiles, objects, spawns,
+    spawnPoint: { x: 4, y: 4 }, ambient: 'cavern', isUnderground: true,
+  };
+}
+
+export function buildDragonLairMap() {
+  const width = 21;
+  const height = 21;
+  const tiles = createGrid(width, height, TILE.CRYPT_WALL);
+  fillRect(tiles, 2, 2, 18, 18, TILE.DARK_FLOOR);
+  for (const [x, y] of [[2, 2], [18, 2], [2, 18], [18, 18], [5, 13], [15, 13]]) tiles[y][x] = TILE.CRYPT_WALL;
+
+  return {
+    id: 'kbd_lair', name: 'King Black Dragon Lair', width, height, tiles,
+    objects: [
+      { id: 'lair_exit', type: 'ladder', name: 'Lair exit', label: 'Exit', action: 'Leave', dest: 'dungeon', destX: 19, destY: 24, x: 10, y: 18, solid: true, examine: 'Back to Lumbridge Dungeon.' },
+    ],
+    spawns: [{ monsterId: 'king_black_dragon', x: 10, y: 7 }],
+    spawnPoint: { x: 10, y: 17 }, ambient: 'cavern', isUnderground: true,
   };
 }
 
@@ -397,6 +495,8 @@ export function createWorldMaps() {
     crypt_torag: buildCryptMap('torag'),
     crypt_verac: buildCryptMap('verac'),
     catacombs: buildCatacombsMap(),
+    dungeon: buildDungeonMap(),
+    kbd_lair: buildDragonLairMap(),
   };
 }
 

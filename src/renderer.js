@@ -1,7 +1,7 @@
 // Old School RuneScape Clone — 2.5D Rotatable Canvas Renderer & Minimap
 
 import { TILE } from './world.js';
-import { ITEMS, PRAYERS } from './data.js';
+import { ITEMS, ORES, PRAYERS } from './data.js';
 
 export class GameRenderer {
   constructor(canvas, minimapCanvas, engine) {
@@ -117,6 +117,7 @@ export class GameRenderer {
       swamp: '#1a211c',
       crypt: '#0b0c0e',
       catacombs: '#08090c',
+      cavern: '#0d0a09',
     };
     ctx.fillStyle = bgColors[map.ambient] || '#121417';
     ctx.fillRect(0, 0, this.viewW, this.viewH);
@@ -668,6 +669,123 @@ export class GameRenderer {
         break;
       }
 
+      case 'rock': {
+        const mined = obj.respawnTick > this.engine.tickCount;
+        ctx.fillStyle = '#6b645b';
+        ctx.beginPath();
+        ctx.moveTo(sc.x - 18 * z, sc.y + 4 * z);
+        ctx.lineTo(sc.x - 13 * z, sc.y - 14 * z);
+        ctx.lineTo(sc.x - 1 * z, sc.y - 22 * z);
+        ctx.lineTo(sc.x + 13 * z, sc.y - 13 * z);
+        ctx.lineTo(sc.x + 18 * z, sc.y + 4 * z);
+        ctx.closePath();
+        ctx.fill();
+        ctx.strokeStyle = '#2b2824';
+        ctx.lineWidth = 1.5;
+        ctx.stroke();
+        if (!mined) {
+          ctx.fillStyle = ORES[obj.ore].color;
+          for (const [ox, oy, r] of [[-7, -7, 4], [4, -13, 3.5], [8, -4, 4.5], [-2, -1, 3]]) {
+            ctx.beginPath();
+            ctx.arc(sc.x + ox * z, sc.y + oy * z, r * z, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.stroke();
+          }
+        }
+        registerHit(38, 28);
+        break;
+      }
+
+      case 'furnace': {
+        ctx.fillStyle = '#6e5a4e';
+        ctx.fillRect(sc.x - 18 * z, sc.y - 32 * z, 36 * z, 32 * z);
+        ctx.fillStyle = '#54443b';
+        ctx.fillRect(sc.x - 8 * z, sc.y - 46 * z, 16 * z, 16 * z);
+        ctx.fillStyle = '#ff7a1f';
+        ctx.beginPath();
+        ctx.arc(sc.x, sc.y - 9 * z, (9 + Math.sin(this.time * 9)) * z, Math.PI, 0);
+        ctx.fill();
+        this.drawFloatingTag(ctx, sc.x, sc.y - 52 * z, 'Furnace', '#ffa64d');
+        registerHit(40, 48);
+        break;
+      }
+
+      case 'anvil': {
+        ctx.fillStyle = '#4a4e54';
+        ctx.fillRect(sc.x - 6 * z, sc.y - 10 * z, 12 * z, 10 * z);
+        ctx.fillStyle = '#6d737b';
+        ctx.beginPath();
+        ctx.moveTo(sc.x - 20 * z, sc.y - 17 * z);
+        ctx.lineTo(sc.x + 14 * z, sc.y - 18 * z);
+        ctx.lineTo(sc.x + 12 * z, sc.y - 9 * z);
+        ctx.lineTo(sc.x - 8 * z, sc.y - 9 * z);
+        ctx.closePath();
+        ctx.fill();
+        this.drawFloatingTag(ctx, sc.x, sc.y - 25 * z, 'Anvil', '#d0d6de');
+        registerHit(38, 26);
+        break;
+      }
+
+      case 'ladder': {
+        ctx.fillStyle = '#1a1512';
+        ctx.beginPath();
+        ctx.ellipse(sc.x, sc.y, 17 * z, 9 * z, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = '#9c7446';
+        ctx.lineWidth = 3 * z;
+        ctx.beginPath();
+        for (const side of [-7, 7]) {
+          ctx.moveTo(sc.x + side * z, sc.y);
+          ctx.lineTo(sc.x + side * z, sc.y - 30 * z);
+        }
+        for (let i = 1; i <= 4; i++) {
+          ctx.moveTo(sc.x - 7 * z, sc.y - i * 6.5 * z);
+          ctx.lineTo(sc.x + 7 * z, sc.y - i * 6.5 * z);
+        }
+        ctx.stroke();
+        this.drawFloatingTag(ctx, sc.x, sc.y - 38 * z, obj.label, '#a8d8ff');
+        registerHit(34, 36);
+        break;
+      }
+
+      case 'lair_gate': {
+        ctx.fillStyle = '#2b1512';
+        ctx.fillRect(sc.x - 20 * z, sc.y - 40 * z, 40 * z, 40 * z);
+        ctx.fillStyle = `rgba(255, 90, 30, ${0.35 + Math.sin(this.time * 3) * 0.12})`;
+        ctx.fillRect(sc.x - 15 * z, sc.y - 34 * z, 30 * z, 34 * z);
+        ctx.strokeStyle = '#8a8078';
+        ctx.lineWidth = 2.5 * z;
+        ctx.beginPath();
+        for (let i = -2; i <= 2; i++) {
+          ctx.moveTo(sc.x + i * 7 * z, sc.y);
+          ctx.lineTo(sc.x + i * 7 * z, sc.y - 36 * z);
+        }
+        ctx.stroke();
+        this.drawFloatingTag(ctx, sc.x, sc.y - 48 * z, 'Dragon\'s Lair', '#ff8a5c');
+        registerHit(44, 44);
+        break;
+      }
+
+      case 'slayer_master': {
+        ctx.fillStyle = '#3a3f4a';
+        ctx.fillRect(sc.x - 9 * z, sc.y - 26 * z, 18 * z, 26 * z);
+        ctx.fillStyle = '#8c2f22';
+        ctx.fillRect(sc.x - 9 * z, sc.y - 14 * z, 18 * z, 4 * z);
+        ctx.fillStyle = '#c99a72';
+        ctx.beginPath();
+        ctx.arc(sc.x, sc.y - 33 * z, 7 * z, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = '#c0c6cc';
+        ctx.lineWidth = 3 * z;
+        ctx.beginPath();
+        ctx.moveTo(sc.x + 11 * z, sc.y - 8 * z);
+        ctx.lineTo(sc.x + 15 * z, sc.y - 38 * z);
+        ctx.stroke();
+        this.drawFloatingTag(ctx, sc.x, sc.y - 46 * z, 'Vannaka (Slayer)', '#ffe047');
+        registerHit(28, 42);
+        break;
+      }
+
       case 'guide': {
         // Strange Old Man NPC with shovel!
         ctx.fillStyle = '#4c3e2e';
@@ -806,7 +924,9 @@ export class GameRenderer {
     ctx.ellipse(sc.x, sc.y, 12 * z, 6 * z, 0, 0, Math.PI * 2);
     ctx.fill();
 
-    if (def.isQuadruped) {
+    if (def.isDragon) {
+      this.drawDragon(ctx, def, sc, z, swing);
+    } else if (def.isQuadruped) {
       // Cow / Rat / Bloodworm
       ctx.fillStyle = def.color;
       ctx.beginPath();
@@ -829,7 +949,7 @@ export class GameRenderer {
       ctx.fillStyle = def.accent;
       ctx.fillRect(sc.x - 10 * z, sc.y - 31 * z, 20 * z, 5 * z);
       // Head / Helm
-      ctx.fillStyle = def.isBrother ? def.color : '#8eb366';
+      ctx.fillStyle = def.isBrother ? def.color : (def.headColor || '#8eb366');
       ctx.beginPath();
       ctx.arc(sc.x, sc.y - 37 * z, 7 * z, 0, Math.PI * 2);
       ctx.fill();
@@ -887,6 +1007,55 @@ export class GameRenderer {
       h: 48 * z,
       label: `Attack ${def.name} (level-${def.combatLevel})`
     });
+  }
+
+  // Three-headed dragon: wings, body and tail, then one neck per head
+  drawDragon(ctx, def, sc, z, swing) {
+    const flap = Math.sin(this.time * 2.2) * 4 * z;
+    const at = (x, y) => [sc.x + x * z, sc.y + y * z];
+
+    ctx.fillStyle = def.accent;
+    for (const side of [-1, 1]) {
+      ctx.beginPath();
+      ctx.moveTo(...at(side * 5, -18));
+      ctx.lineTo(sc.x + side * 34 * z, sc.y - 36 * z - flap);
+      ctx.lineTo(sc.x + side * 28 * z, sc.y - 20 * z - flap * 0.5);
+      ctx.lineTo(...at(side * 21, -12));
+      ctx.lineTo(...at(side * 8, -9));
+      ctx.closePath();
+      ctx.fill();
+    }
+
+    ctx.strokeStyle = def.color;
+    ctx.lineCap = 'round';
+    ctx.lineWidth = 5 * z;
+    ctx.beginPath();
+    ctx.moveTo(...at(-8, -6));
+    ctx.quadraticCurveTo(...at(-24, 2), ...at(-29, -8));
+    ctx.stroke();
+
+    ctx.fillStyle = def.color;
+    ctx.beginPath();
+    ctx.ellipse(...at(0, -11), 14 * z, 11 * z, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    for (const [x, y] of [[-14, -33], [14, -33], [0, -40]]) {
+      const hx = sc.x + x * z;
+      const hy = sc.y + y * z + swing * 0.4;
+      ctx.strokeStyle = def.color;
+      ctx.lineWidth = 5.5 * z;
+      ctx.beginPath();
+      ctx.moveTo(...at(x * 0.35, -16));
+      ctx.quadraticCurveTo(...at(x * 1.15, -22), hx, hy);
+      ctx.stroke();
+      ctx.fillStyle = '#34343f';
+      ctx.beginPath();
+      ctx.ellipse(hx, hy, 5.5 * z, 4.5 * z, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#ffb52e';
+      ctx.fillRect(hx - 3 * z, hy - 1.5 * z, 1.8 * z, 1.8 * z);
+      ctx.fillRect(hx + 1.2 * z, hy - 1.5 * z, 1.8 * z, 1.8 * z);
+    }
   }
 
   drawPlayer(ctx, sc) {
@@ -1096,6 +1265,7 @@ export class GameRenderer {
           case TILE.SWAMP: mctx.fillStyle = '#334232'; break;
           case TILE.MOUND: mctx.fillStyle = '#756248'; break;
           case TILE.CRYPT_FLOOR: mctx.fillStyle = '#4c4f4d'; break;
+          case TILE.DARK_FLOOR: mctx.fillStyle = '#4a4550'; break;
           case TILE.FENCE: mctx.fillStyle = '#57422a'; break;
           default: mctx.fillStyle = '#444';
         }
@@ -1110,7 +1280,10 @@ export class GameRenderer {
       if (obj.type === 'bank' || obj.type === 'barrows_chest') {
         mctx.fillStyle = '#ffd94a';
         mctx.fillRect(dx - 3, dy - 3, 6, 6);
-      } else if (obj.type === 'portal' || obj.type === 'sarcophagus') {
+      } else if (obj.type === 'rock') {
+        mctx.fillStyle = ORES[obj.ore].color;
+        mctx.fillRect(dx - 2, dy - 2, 4, 4);
+      } else if (['portal', 'sarcophagus', 'ladder', 'lair_gate'].includes(obj.type)) {
         mctx.fillStyle = '#b966ff';
         mctx.fillRect(dx - 2.5, dy - 2.5, 5, 5);
       } else if (obj.type === 'altar') {

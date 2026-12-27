@@ -3,6 +3,7 @@
 import {
   TICK_MS, ITEMS, SPELLS, PRAYERS, MONSTERS, SKILL_IDS,
   BARROWS_BROTHERS_ORDER, BARROWS_UNIQUES_BY_BROTHER, ALL_BARROWS_UNIQUES,
+  ORES, SMELTING, SMITHING, SLAYER_TASKS, SLAYER_REWARDS, monsterPlural,
   levelForXp, createAdventurerPreset, createFreshPreset
 } from './data.js';
 import {
@@ -102,6 +103,9 @@ export class GameEngine {
       drainTimer: 26,
       lastMoundBrother: 'dharok',
     };
+
+    this.slayer = { task: null, points: 0, completed: 0 };
+    this.bossKills = {};
 
     this.chatLog = [];
     this.loadMap('lumbridge', 9, 14);
@@ -487,9 +491,17 @@ export class GameEngine {
     this.onStateChange();
   }
 
+  canAttack(npc) {
+    return this.getBaseLevel('slayer') >= (npc.def.slayerLevel || 1);
+  }
+
   attackNpc(npcUid) {
     const npc = this.npcs.find(n => n.uid === npcUid && n.alive);
     if (!npc) return;
+    if (!this.canAttack(npc)) {
+      this.addChat(`You need Slayer level ${npc.def.slayerLevel} to fight ${npc.def.name}.`, 'game');
+      return;
+    }
     this.player.skilling = null;
     this.player.pendingAction = null;
     this.pendingDialogue = null;
@@ -1015,6 +1027,45 @@ export class GameEngine {
         this.startFishing(obj);
         break;
 
+      case 'rock':
+        this.startMining(obj);
+        break;
+
+      case 'furnace':
+      case 'anvil':
+        this.activeModal = obj.type;
+        sfx.click();
+        this.onStateChange();
+        break;
+
+      case 'slayer_master':
+        sfx.click();
+        this.talkToSlayerMaster();
+        break;
+
+      case 'ladder':
+        sfx.click();
+        this.loadMap(obj.dest, obj.destX ?? null, obj.destY ?? null);
+        this.addChat(`You enter ${this.map.name}.`, 'game');
+        break;
+
+      case 'lair_gate': {
+        const shield = ITEMS[this.player.equipment.shield];
+        this.pendingDialogue = {
+          speaker: 'Dragon\'s Lair',
+          text: shield?.dragonfireShield
+            ? 'The heat is fierce, but your shield should absorb most of the dragon\'s breath. Enter?'
+            : 'You have no anti-dragon shield equipped! Dragon breath can hit for 50. The General Store sells shields. Enter anyway?',
+          options: [
+            { label: 'Enter the lair', action: 'enter_lair' },
+            { label: 'Not yet', action: 'close' }
+          ]
+        };
+        sfx.click();
+        this.onStateChange();
+        break;
+      }
+
       case 'range':
         this.startCooking();
         break;
@@ -1212,7 +1263,147 @@ export class GameEngine {
       this.loadMap('catacombs');
     } else if (action === 'reset_barrows') {
       this.resetBarrowsRun();
+    } else if (action === 'enter_lair') {
+      sfx.teleport();
+      this.loadMap('kbd_lair');
+      this.addChat('Three heads turn towards you...', 'important');
+    } else if (action === 'slayer_task') {
+      this.assignSlayerTask();
+    } else if (action === 'slayer_rewards') {
+      this.activeModal = 'slayer';
     }
+    this.onStateChange();
+  }
+
+  // === SLAYER ===
+  describeSlayerTask() {
+    const t = this.slayer.task;
+    if (!t) return null;
+    const where = SLAYER_TASKS.find(s => s.monster === t.monster)?.where;
+    return `${t.remaining} ${monsterPlural(t.monster)} left to slay. Find them in ${where}.`;
+  }
+
+  talkToSlayerMaster() {
+    const task = this.describeSlayerTask();
+    this.pendingDialogue = {
+      speaker: 'Vannaka, Slayer Master',
+      text: task
+        ? `You still have work to do: ${task}`
+        : 'Hunt what I tell you to and you\'ll earn Slayer XP and points for my rewards. Every fifth task pays a bonus. Ready?',
+      options: [
+        ...(task ? [] : [{ label: 'Give me an assignment', action: 'slayer_task' }]),
+        { label: `Show me the rewards (${this.slayer.points} points)`, action: 'slayer_rewards' },
+        { label: 'Goodbye', action: 'close' }
+      ]
+    };
+    this.onStateChange();
+  }
+
+  assignSlayerTask() {
+    if (this.slayer.task) return;
+    const combat = this.getCombatLevel();
+    const slayerLvl = this.getBaseLevel('slayer');
+    const suitable = SLAYER_TASKS.filter(t =>
+      combat >= t.minCombat && combat <= t.maxCombat && slayerLvl >= (MONSTERS[t.monster].slayerLevel || 1));
+    // Avoid handing out the same monster twice in a row when there is a choice
+    const fresh = suitable.filter(t => t.monster !== this.slayer.lastMonster);
+    const pool = fresh.length > 0 ? fresh : suitable;
+    const pick = pool[Math.floor(Math.random() * pool.length)];
+    const total = pick.min + Math.floor(Math.random() * (pick.max - pick.min + 1));
+    this.slayer.task = { monster: pick.monster, total, remaining: total };
+    this.slayer.lastMonster = pick.monster;
+    this.addChat(`New Slayer task: ${this.describeSlayerTask()}`, 'important');
+  }
+
+  creditSlayerKill(npc) {
+    const task = this.slayer.task;
+    if (!task || task.monster !== npc.monsterId) return;
+    task.remaining--;
+    this.addXp('slayer', npc.maxHp);
+    if (task.remaining > 0) return;
+    this.slayer.task = null;
+    this.slayer.completed++;
+    const points = this.slayer.completed % 5 === 0 ? 30 : 12;
+    this.slayer.points += points;
+    this.addChat(`Slayer task complete! You earn ${points} points (${this.slayer.points} total). Return to Vannaka for another.`, 'important');
+  }
+
+  buySlayerReward(rewardId) {
+    const reward = SLAYER_REWARDS.find(r => r.id === rewardId);
+    if (!reward) return;
+    if (this.slayer.points < reward.cost) {
+      this.addChat(`You need ${reward.cost} Slayer points for that.`, 'game');
+      return;
+    }
+    if (reward.id === 'skip') {
+      if (!this.slayer.task) {
+        this.addChat('You have no Slayer task to cancel.', 'game');
+        return;
+      }
+      this.slayer.task = null;
+      this.addChat('Your Slayer task has been cancelled.', 'game');
+    } else {
+      this.addItem(reward.item, reward.count, true);
+      this.addChat(`You receive: ${reward.name}.`, 'loot');
+    }
+    this.slayer.points -= reward.cost;
+    sfx.click();
+    this.onStateChange();
+  }
+
+  // Slayer helmet bonus against the current task
+  getSlayerMultiplier(npc) {
+    const onTask = this.slayer.task?.monster === npc.monsterId;
+    return onTask && this.player.equipment.head === 'slayer_helm' ? 1.15 : 1;
+  }
+
+  // === MINING & SMITHING ===
+  startMining(rockObj) {
+    const ore = ORES[rockObj.ore];
+    if (rockObj.respawnTick > this.tickCount) {
+      this.addChat('There is no ore left in this rock right now.', 'game');
+      return;
+    }
+    if (this.getBaseLevel('mining') < ore.level) {
+      this.addChat(`You need Mining level ${ore.level} to mine ${ore.name.toLowerCase()}.`, 'game');
+      return;
+    }
+    if (!this.hasTool(['rune_pickaxe', 'bronze_pickaxe'])) {
+      this.addChat('You need a pickaxe to mine this rock. The General Store sells them.', 'game');
+      return;
+    }
+    if (this.player.inventory.length >= 28) {
+      this.addChat('Your inventory is too full to hold any more ore.', 'game');
+      return;
+    }
+    this.player.skilling = { type: 'mining', objId: rockObj.id, timer: 2 };
+    this.addChat('You swing your pickaxe at the rock...', 'game');
+  }
+
+  hasMaterials(recipe) {
+    return Object.entries(recipe.materials).every(([id, n]) => this.countItem(id) >= n);
+  }
+
+  // kind is 'smelting' (furnace) or 'smithing' (anvil). Keeps going until materials run out.
+  startCrafting(kind, itemId) {
+    const recipe = (kind === 'smelting' ? SMELTING : SMITHING).find(r => r.item === itemId);
+    if (!recipe) return;
+    const name = ITEMS[itemId].name;
+    if (this.getBaseLevel('smithing') < recipe.level) {
+      this.addChat(`You need Smithing level ${recipe.level} to make a ${name}.`, 'game');
+      return;
+    }
+    if (kind === 'smithing' && !this.hasTool(['hammer'])) {
+      this.addChat('You need a hammer to work the metal. The General Store sells them.', 'game');
+      return;
+    }
+    if (!this.hasMaterials(recipe)) {
+      this.addChat(`You don't have the materials for a ${name}.`, 'game');
+      return;
+    }
+    this.activeModal = null;
+    this.player.skilling = { type: kind, recipe, timer: 2 };
+    this.addChat(kind === 'smelting' ? 'You load the furnace...' : 'You hammer the hot metal...', 'game');
     this.onStateChange();
   }
 
@@ -1328,6 +1519,41 @@ export class GameEngine {
       }
       sk.timer = 3;
       this.onStateChange();
+    } else if (sk.type === 'mining') {
+      const obj = this.map.objects.find(o => o.id === sk.objId);
+      if (!obj || obj.respawnTick > this.tickCount) {
+        this.player.skilling = null;
+        return;
+      }
+      const ore = ORES[obj.ore];
+      const hasRune = this.hasTool(['rune_pickaxe']) !== null;
+      sfx.chop();
+      this.player.anim = { type: 'slash', timer: 0.4 };
+      const chance = Math.min(0.9, 0.35 + (this.getBaseLevel('mining') - ore.level) * 0.012 + (hasRune ? 0.15 : 0));
+      if (Math.random() < chance) {
+        this.addItem(obj.ore, 1);
+        this.addXp('mining', ore.xp);
+        this.addChat(`You manage to mine some ${ore.name.toLowerCase()}.`, 'game');
+        obj.respawnTick = this.tickCount + ore.respawn;
+        this.player.skilling = null;
+      }
+      sk.timer = hasRune ? 2 : 3;
+      this.onStateChange();
+    } else if (sk.type === 'smelting' || sk.type === 'smithing') {
+      const { recipe } = sk;
+      if (!this.hasMaterials(recipe)) {
+        this.addChat('You have run out of materials.', 'game');
+        this.player.skilling = null;
+        return;
+      }
+      for (const [id, n] of Object.entries(recipe.materials)) this.removeItem(id, n);
+      this.addItem(recipe.item, 1);
+      this.addXp('smithing', recipe.xp);
+      sfx.block();
+      this.player.anim = { type: 'slash', timer: 0.4 };
+      this.addChat(`You make a ${ITEMS[recipe.item].name}.`, 'game');
+      sk.timer = sk.type === 'smelting' ? 3 : 4;
+      this.onStateChange();
     } else if (sk.type === 'cooking') {
       const idx = this.findCookableIndex();
       if (idx === -1) {
@@ -1382,6 +1608,7 @@ export class GameEngine {
       if (p.rngMult) rngMult = Math.max(rngMult, p.rngMult);
     }
 
+    const slayerMult = this.getSlayerMultiplier(npc);
     let hitsCount = useSpec && w.spec.hits ? w.spec.hits : 1;
 
     if (style === 'magic') {
@@ -1398,13 +1625,13 @@ export class GameEngine {
       this.player.attackCooldown = 5;
 
       const effMag = this.getSkillLevel('magic') * magMult + 8;
-      const attRoll = effMag * (bonuses.mag + 64);
+      const attRoll = effMag * (bonuses.mag + 64) * slayerMult;
       const defRoll = (npc.def.def + 9) * ((npc.def.magDef ?? 0) + 64);
       const hitChance = attRoll > defRoll
         ? 1 - (defRoll + 2) / (2 * (attRoll + 1))
         : attRoll / (2 * (defRoll + 1));
 
-      let maxHit = sp.maxHit;
+      let maxHit = Math.floor(sp.maxHit * slayerMult);
       if (w && w.id === 'ahrims_staff') maxHit = Math.floor(maxHit * 1.08);
       if (barrowsSet === 'ahrim') maxHit = Math.floor(maxHit * 1.15);
 
@@ -1440,13 +1667,13 @@ export class GameEngine {
       this.player.attackCooldown = w ? w.speed : 4;
 
       const effRng = this.getSkillLevel('ranged') * rngMult + 8;
-      const attRoll = effRng * (bonuses.rng + 64) * (useSpec ? w.spec.accMult : 1);
+      const attRoll = effRng * (bonuses.rng + 64) * (useSpec ? w.spec.accMult : 1) * slayerMult;
       const defRoll = (npc.def.def + 9) * ((npc.def.rngDef ?? npc.def.def) + 64);
       const hitChance = attRoll > defRoll
         ? 1 - (defRoll + 2) / (2 * (attRoll + 1))
         : attRoll / (2 * (defRoll + 1));
       const rngStr = bonuses.rngStr || 40;
-      const maxHit = Math.floor((0.5 + effRng * (rngStr + 64) / 640) * (useSpec ? w.spec.dmgMult : 1));
+      const maxHit = Math.floor((0.5 + effRng * (rngStr + 64) / 640) * (useSpec ? w.spec.dmgMult : 1) * slayerMult);
 
       let hpLeft = npc.hp;
       for (let h = 0; h < hitsCount; h++) {
@@ -1480,13 +1707,13 @@ export class GameEngine {
 
     const effAtt = this.getSkillLevel('attack') * attMult + styleAtt + 8;
     const effStr = this.getSkillLevel('strength') * strMult + styleStr + 8;
-    const attRoll = effAtt * (bonuses.att + 64) * (useSpec ? w.spec.accMult : 1);
+    const attRoll = effAtt * (bonuses.att + 64) * (useSpec ? w.spec.accMult : 1) * slayerMult;
     const defRoll = (npc.def.def + 9) * (npc.def.def + 64);
     let hitChance = attRoll > defRoll
       ? 1 - (defRoll + 2) / (2 * (attRoll + 1))
       : attRoll / (2 * (defRoll + 1));
 
-    let maxHit = Math.floor((0.5 + effStr * (bonuses.str + 64) / 640) * (useSpec ? w.spec.dmgMult : 1));
+    let maxHit = Math.floor((0.5 + effStr * (bonuses.str + 64) / 640) * (useSpec ? w.spec.dmgMult : 1) * slayerMult);
 
     // Dharok's full set bonus: massive damage boost at low HP!
     if (barrowsSet === 'dharok') {
@@ -1555,6 +1782,8 @@ export class GameEngine {
       this.player.targetNpcId = null;
     }
 
+    this.creditSlayerKill(npc);
+
     // Barrows Brother slain!
     if (npc.def.isBrother) {
       const bId = npc.def.brotherId;
@@ -1580,12 +1809,19 @@ export class GameEngine {
       this.addChat(`Reward Potential increased to ${Math.round(this.barrows.rewardPotential)}%.`, 'game');
     }
 
+    if (npc.def.isBoss) {
+      this.bossKills[npc.monsterId] = (this.bossKills[npc.monsterId] || 0) + 1;
+      sfx.lootChest(false);
+      this.addChat(`You have defeated the ${npc.def.name}! Kill count: ${this.bossKills[npc.monsterId]}.`, 'important');
+    }
+
     // Roll monster drops
     if (npc.def.drops) {
       for (const d of npc.def.drops) {
         if (Math.random() <= d.chance) {
           const qty = d.min + Math.floor(Math.random() * (d.max - d.min + 1));
           this.spawnGroundItem(d.item, qty, npc.x, npc.y);
+          if (d.rare) this.addChat(`Rare drop: ${ITEMS[d.item].name}!`, 'loot');
         }
       }
     }
@@ -1599,9 +1835,18 @@ export class GameEngine {
     this.player.inCombatTicks = 12;
 
     // Auto-retaliate!
-    if (this.player.autoRetaliate && !this.player.targetNpcId && this.player.path.length === 0) {
+    if (this.player.autoRetaliate && this.canAttack(npc) && !this.player.targetNpcId && this.player.path.length === 0) {
       this.player.targetNpcId = npc.uid;
       this.player.skilling = null;
+    }
+
+    // Dragons bite up close half the time and otherwise breathe
+    if (def.isDragon) {
+      const dist = Math.hypot(npc.x - this.player.x, npc.y - this.player.y);
+      if (dist > 1.5 + def.radius || Math.random() < 0.5) {
+        this.breatheDragonfire(npc);
+        return;
+      }
     }
 
     // Check Protection Prayers
@@ -1671,6 +1916,37 @@ export class GameEngine {
       sfx.slash();
       deliverHit();
     }
+  }
+
+  // Dragon breath never misses. An anti-dragon shield and Protect from Magic each soften it.
+  breatheDragonfire(npc) {
+    const shielded = !!ITEMS[this.player.equipment.shield]?.dragonfireShield;
+    const prayed = this.player.activePrayers.has('protect_magic');
+    const maxHit = Math.floor((shielded ? 10 : 50) * (prayed ? 0.5 : 1));
+    const dmg = Math.floor(Math.random() * (maxHit + 1));
+    const breath = [
+      { color: '#ff7a1a' },
+      { color: '#7de0ff', effect: () => {
+        this.player.attackCooldown += 2;
+        this.addChat('The icy breath slows your next attack!', 'combat');
+      } },
+      { color: '#e6e05a', effect: () => {
+        this.player.prayer = Math.max(0, this.player.prayer - 4);
+        this.addChat('The shocking breath drains your Prayer!', 'combat');
+      } },
+    ][Math.floor(Math.random() * 3)];
+
+    sfx.magic();
+    this.projectiles.push({
+      fromX: npc.x, fromY: npc.y,
+      toX: this.player.x, toY: this.player.y,
+      color: breath.color,
+      progress: 0,
+      onImpact: () => {
+        if (breath.effect && dmg > 0) breath.effect();
+        this.applyDamageToPlayer(dmg, npc);
+      }
+    });
   }
 
   applyDamageToPlayer(dmg, npc, veracPierced = false) {
@@ -1771,7 +2047,7 @@ export class GameEngine {
     }
 
     // Barrows Underground Spectral Prayer Drain!
-    if (this.map.isUnderground) {
+    if (this.map.spectralDrain) {
       this.barrows.drainTimer--;
       if (this.barrows.drainTimer <= 0) {
         this.barrows.drainTimer = 28; // every ~16.8 seconds
@@ -1793,7 +2069,7 @@ export class GameEngine {
 
     if (targetNpc) {
       const style = this.getPlayerCombatStyle();
-      const range = style === 'melee' ? 1.5 : 7.0;
+      const range = style === 'melee' ? 1.5 + (targetNpc.def.radius || 0) : 7.0;
       const dist = Math.hypot(targetNpc.x - p.x, targetNpc.y - p.y);
       p.facing = Math.atan2(targetNpc.y - p.y, targetNpc.x - p.x);
 
@@ -1886,9 +2162,10 @@ export class GameEngine {
         if (npc.overheadTimer <= 0) npc.overheadText = null;
       }
 
-      // Aggressive catacombs monsters aggro within 3 tiles
-      if (!npc.targetPlayer && this.currentMapId === 'catacombs') {
-        if (Math.hypot(p.x - npc.x, p.y - npc.y) <= 3.2) {
+      // Aggressive monsters attack on sight
+      const aggroRange = this.currentMapId === 'catacombs' ? 3.2 : npc.def.aggroRange;
+      if (!npc.targetPlayer && !npc.returningHome && aggroRange) {
+        if (Math.hypot(p.x - npc.x, p.y - npc.y) <= aggroRange) {
           npc.targetPlayer = true;
         }
       }
@@ -1901,7 +2178,7 @@ export class GameEngine {
       }
 
       if (npc.targetPlayer) {
-        const range = npc.def.style === 'melee' ? 1.5 : 6.0;
+        const range = npc.def.attackRange || (npc.def.style === 'melee' ? 1.5 : 6.0);
         const dist = Math.hypot(p.x - npc.x, p.y - npc.y);
         npc.facing = Math.atan2(p.y - npc.y, p.x - npc.x);
 
@@ -2058,6 +2335,8 @@ export class GameEngine {
           skilling: null,
         },
         barrows: this.barrows,
+        slayer: this.slayer,
+        bossKills: this.bossKills,
       };
       localStorage.setItem(SAVE_KEY, JSON.stringify(data));
       return true;
@@ -2085,6 +2364,8 @@ export class GameEngine {
         skilling: null,
       };
       this.barrows = { ...this.barrows, ...data.barrows };
+      this.slayer = { task: null, points: 0, completed: 0, ...data.slayer };
+      this.bossKills = { ...data.bossKills };
       if (Array.isArray(data.chatLog) && data.chatLog.length > 0) {
         this.chatLog = data.chatLog;
       }

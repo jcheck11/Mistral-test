@@ -1,7 +1,8 @@
 // Old School RuneScape Clone — Classic Stone UI, SVG Item Icons & Modals
 
 import {
-  ITEMS, SPELLS, PRAYERS, SHOP_STOCK,
+  ITEMS, SPELLS, PRAYERS, SHOP_STOCK, SKILLS,
+  SMELTING, SMITHING, SLAYER_REWARDS,
   BARROWS_BROTHERS_ORDER, ALL_BARROWS_UNIQUES,
   xpForLevel
 } from './data.js';
@@ -55,6 +56,14 @@ export function itemIconSvg(itemId) {
       return `<svg viewBox="0 0 32 32"><line x1="7" y1="26" x2="24" y2="7" stroke="#5c4228" stroke-width="3"/><path d="M15 8 C22 4, 29 10, 25 18 C22 14, 18 12, 15 8 Z" fill="${c}" stroke="#1c1c1c" stroke-width="1.4"/><path d="M19 12 C13 10, 12 4, 18 5 Z" fill="${c}" stroke="#1c1c1c" stroke-width="1.2"/></svg>`;
     case 'axe':
       return `<svg viewBox="0 0 32 32"><line x1="8" y1="25" x2="22" y2="9" stroke="#7d5228" stroke-width="2.8"/><path d="M17 7 L26 11 L22 18 L16 13 Z" fill="${c}" stroke="#1c1c1c" stroke-width="1.3"/></svg>`;
+    case 'pickaxe':
+      return `<svg viewBox="0 0 32 32"><line x1="8" y1="26" x2="20" y2="11" stroke="#7d5228" stroke-width="2.8" stroke-linecap="round"/><path d="M9 8 Q20 5 27 20 Q20 12 9 8 Z" fill="${c}" stroke="#1c1c1c" stroke-width="1.3"/></svg>`;
+    case 'hammer':
+      return `<svg viewBox="0 0 32 32"><line x1="9" y1="26" x2="19" y2="12" stroke="#7d5228" stroke-width="3" stroke-linecap="round"/><rect x="12" y="6" width="15" height="8" rx="1.5" transform="rotate(32 19 10)" fill="${c}" stroke="#1c1c1c" stroke-width="1.3"/></svg>`;
+    case 'ore':
+      return `<svg viewBox="0 0 32 32"><path d="M6 22 L9 12 L17 8 L25 13 L27 22 L18 26 Z" fill="#6e675e" stroke="#1c1c1c" stroke-width="1.4"/><circle cx="13" cy="16" r="3" fill="${c}"/><circle cx="20" cy="19" r="3.4" fill="${c}"/><circle cx="19" cy="12.5" r="2" fill="${c}"/></svg>`;
+    case 'bar':
+      return `<svg viewBox="0 0 32 32"><path d="M5 21 L10 12 L27 12 L24 21 Z" fill="${c}" stroke="#1c1c1c" stroke-width="1.4"/><path d="M10 12 L27 12 L26 15 L8.5 15 Z" fill="rgba(255,255,255,0.3)"/></svg>`;
     case 'staff':
       return `<svg viewBox="0 0 32 32"><line x1="8" y1="26" x2="22" y2="8" stroke="#5e3c22" stroke-width="3" stroke-linecap="round"/><circle cx="23" cy="8" r="4.5" fill="${c}" stroke="#ffd84d" stroke-width="1.4"/></svg>`;
     case 'bow':
@@ -641,18 +650,11 @@ export class GameUI {
       }
 
       case 'skills': {
-        const skillList = [
-          ['attack', 'Attack', '⚔'], ['hitpoints', 'Hitpoints', '❤'],
-          ['strength', 'Strength', '💪'], ['ranged', 'Ranged', '➶'],
-          ['defence', 'Defence', '🛡'], ['prayer', 'Prayer', '✦'],
-          ['magic', 'Magic', '✧'], ['woodcutting', 'Woodcut', '🪓'],
-          ['fishing', 'Fishing', '🐟'], ['cooking', 'Cooking', '🔥'],
-        ];
-        const totalLvl = skillList.reduce((acc, [id]) => acc + this.engine.getBaseLevel(id), 0);
+        const totalLvl = SKILLS.reduce((acc, { id }) => acc + this.engine.getBaseLevel(id), 0);
         title.textContent = `Skills (Total: ${totalLvl})`;
         if (!setHtml(body, `
           <div class="skills-grid">
-            ${skillList.map(([id, name, icon]) => {
+            ${SKILLS.map(({ id, name, icon }) => {
               const base = this.engine.getBaseLevel(id);
               const cur = id === 'hitpoints' ? p.hp : id === 'prayer' ? p.prayer : this.engine.getSkillLevel(id);
               const xp = Math.floor(p.skills[id] || 0);
@@ -669,6 +671,7 @@ export class GameUI {
             }).join('')}
           </div>
           <div class="panel-hint">Combat Level: <strong>${this.engine.getCombatLevel()}</strong></div>
+          <div class="panel-hint">Slayer (${this.engine.slayer.points} pts): ${this.engine.describeSlayerTask() || 'No task. Talk to Vannaka in Lumbridge.'}</div>
         `)) return;
         break;
       }
@@ -852,6 +855,9 @@ export class GameUI {
             <div><strong>Authentic 600ms Ticks</strong><span>Protection prayers, hit splats, combo-eating &amp; XP drops</span></div>
             <div><strong>6 Barrows Brothers</strong><span>Dharok, Ahrim, Karil, Guthan, Torag &amp; Verac with unique passives</span></div>
             <div><strong>Crypts &amp; Catacombs</strong><span>Dig mounds, hunt the hidden tunnel, loot 24 Barrows uniques!</span></div>
+            <div><strong>Slayer</strong><span>Take tasks from Vannaka and spend points on rewards</span></div>
+            <div><strong>Mining &amp; Smithing</strong><span>Mine ore, smelt bars and forge bronze to rune gear</span></div>
+            <div><strong>King Black Dragon</strong><span>Brave Lumbridge Dungeon to reach the three-headed boss</span></div>
           </div>
         </div>
       `)) return;
@@ -981,6 +987,71 @@ export class GameUI {
       });
       box.querySelectorAll('[data-sell]').forEach(btn => {
         btn.addEventListener('click', () => this.engine.sellToShop(Number(btn.dataset.sell)));
+      });
+      return;
+    }
+
+    if (mode === 'furnace' || mode === 'anvil') {
+      const kind = mode === 'furnace' ? 'smelting' : 'smithing';
+      const lvl = this.engine.getBaseLevel('smithing');
+      // The anvil lists only what can be made from the bars being carried
+      const recipes = kind === 'smelting' ? SMELTING
+        : SMITHING.filter(r => Object.keys(r.materials).some(id => this.engine.countItem(id) > 0));
+      if (!setHtml(box, `
+        <div class="modal-header">
+          <h2>${kind === 'smelting' ? 'Furnace: smelt bars' : 'Anvil: smith equipment'} (Smithing ${lvl})</h2>
+          <button id="modal-close" class="small-osrs-btn danger">✕</button>
+        </div>
+        ${recipes.length === 0 ? '<div class="sub-label">You need metal bars to use the anvil. Smelt ore at the furnace first.</div>' : ''}
+        <div class="shop-grid">
+          ${recipes.map(r => {
+            const needs = Object.entries(r.materials)
+              .map(([id, n]) => `${this.engine.countItem(id)}/${n} ${ITEMS[id].name.replace(' ore', '').toLowerCase()}`).join(', ');
+            const ready = lvl >= r.level && this.engine.hasMaterials(r);
+            return `
+              <div class="shop-card ${ready ? '' : 'unavailable'}">
+                <div class="shop-icon">${itemIconSvg(r.item)}</div>
+                <div class="shop-meta">
+                  <div class="shop-name">${ITEMS[r.item].name}</div>
+                  <div class="shop-price">Lvl ${r.level}</div>
+                  <div class="craft-needs">${needs}</div>
+                </div>
+                <button class="small-osrs-btn" data-craft="${r.item}" ${ready ? '' : 'disabled'}>Make</button>
+              </div>`;
+          }).join('')}
+        </div>
+      `)) return;
+      box.querySelector('#modal-close').addEventListener('click', () => { this.engine.activeModal = null; this.renderModal(); });
+      box.querySelectorAll('[data-craft]').forEach(btn => {
+        btn.addEventListener('click', () => this.engine.startCrafting(kind, btn.dataset.craft));
+      });
+      return;
+    }
+
+    if (mode === 'slayer') {
+      const { points, completed } = this.engine.slayer;
+      if (!setHtml(box, `
+        <div class="modal-header">
+          <h2>Slayer Rewards: <span style="color:#ffd94a">${points} points</span></h2>
+          <button id="modal-close" class="small-osrs-btn danger">✕</button>
+        </div>
+        <div class="sub-label">Tasks completed: ${completed}. Tasks pay 12 points, and every fifth pays 30.</div>
+        <div class="shop-grid">
+          ${SLAYER_REWARDS.map(r => `
+            <div class="shop-card ${points >= r.cost ? '' : 'unavailable'}">
+              <div class="shop-icon">${r.item ? itemIconSvg(r.item) : ''}</div>
+              <div class="shop-meta">
+                <div class="shop-name">${r.name}</div>
+                <div class="shop-price">${r.cost} points</div>
+                <div class="craft-needs">${r.desc}</div>
+              </div>
+              <button class="small-osrs-btn" data-reward="${r.id}" ${points >= r.cost ? '' : 'disabled'}>Buy</button>
+            </div>`).join('')}
+        </div>
+      `)) return;
+      box.querySelector('#modal-close').addEventListener('click', () => { this.engine.activeModal = null; this.renderModal(); });
+      box.querySelectorAll('[data-reward]').forEach(btn => {
+        btn.addEventListener('click', () => this.engine.buySlayerReward(btn.dataset.reward));
       });
       return;
     }

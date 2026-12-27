@@ -983,6 +983,9 @@ html, body {
 .shop-name { font-size: 11.5px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .shop-price { font-size: 11px; color: var(--gold); }
 .shop-btns { display: flex; flex-direction: column; gap: 3px; }
+.shop-card.unavailable { opacity: 0.55; }
+.shop-card button:disabled { cursor: not-allowed; }
+.craft-needs { font-size: 10.5px; color: var(--text-muted); line-height: 1.25; }
 .shop-sell-row {
   display: flex;
   flex-wrap: wrap;
